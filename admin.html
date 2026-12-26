@@ -600,8 +600,9 @@ async function doResetPw(empId){
 // ── ATTENDANCE ───────────────────────────────────────────────
 let attData=[];
 async function renderAttendance(){
-  const [{data:emps},{data:types}]=await Promise.all([sb.from('employees').select('emp_id,name').order('name'),sb.from('punch_types').select('name').order('sort_order')]);
-  window._types=(types||[]).map(t=>t.name);
+  const [{data:emps},{data:types}]=await Promise.all([sb.from('employees').select('emp_id,name,active').order('name'),sb.from('punch_types').select('name').order('sort_order')]);
+  window._types=(types||[]).map(t=>t.name);window._attEmps=(emps||[]).filter(e=>e.active);
+  document.getElementById('bar-actions').innerHTML='<button class="btn btn-primary btn-sm" onclick="showAddAtt()">+ Add Attendance</button>';
   const empOpts=(emps||[]).map(e=>`<option value="${esc(e.emp_id)}">${esc(e.emp_id)} — ${esc(e.name)}</option>`).join('');
   const today=new Intl.DateTimeFormat('en-CA',IST).format(new Date());
   const from=today.slice(0,8)+'01';
@@ -658,6 +659,50 @@ async function loadAtt(){
     </td></tr>`;
   }).join('');
   document.getElementById('att-tbody').innerHTML=rows||`<tr class="empty-row"><td colspan="12">No records found</td></tr>`;
+}
+// For an employee who forgot to punch in
+function showAddAtt(){
+  const today=new Intl.DateTimeFormat('en-CA',IST).format(new Date()),pre=document.getElementById('f-emp')?.value;
+  showModal(`<div class="modal"><h3>Add Attendance</h3>
+    <div id="aa-err" class="alert alert-danger" style="display:none"></div>
+    <div class="form-row"><label>Employee *</label><select id="aa-emp"><option value="">Choose employee</option>${window._attEmps.map(e=>`<option value="${esc(e.emp_id)}" ${e.emp_id===pre?'selected':''}>${esc(e.emp_id)} — ${esc(e.name)}</option>`).join('')}</select></div>
+    <div class="form-row"><label>Date *</label><input type="date" id="aa-date" value="${today}" max="${today}"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div class="form-row"><label>Punch IN *</label><input type="time" id="aa-in" value="${esc((settings.OfficeInTime||'09:30').slice(0,5))}"></div>
+      <div class="form-row"><label>Punch OUT</label><input type="time" id="aa-out" value="${esc((settings.OfficeOutTime||'18:30').slice(0,5))}"></div>
+    </div>
+    <div class="form-row"><label>Type</label><select id="aa-type">${window._types.map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
+    <div class="form-row"><label>Reason *</label><textarea id="aa-note" placeholder="Example: phone was not working"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" id="aa-save" onclick="addAtt()">Add</button>
+    </div></div>`);
+}
+async function addAtt(){
+  const v=id=>document.getElementById(id).value.trim();
+  const bad=msg=>{const el=document.getElementById('aa-err');el.textContent=msg;el.style.display='block';document.getElementById('aa-save').disabled=false;};
+  const emp=v('aa-emp'),date=v('aa-date'),tin=v('aa-in'),tout=v('aa-out'),note=v('aa-note');
+  const now=new Date(),today=new Intl.DateTimeFormat('en-CA',IST).format(now),at=t=>new Date(`${date}T${t}:00+05:30`);
+  if(!emp)return bad('Choose an employee.');
+  if(!date||date>today)return bad('Choose today or an earlier date.');
+  if(!tin)return bad('Enter the Punch IN time.');
+  if(!note)return bad('Enter the reason.');
+  if(at(tin)>now||(tout&&at(tout)>now))return bad('The time cannot be later than now. For someone still at work, leave Punch OUT empty.');
+  if(tout&&at(tout)<=at(tin))return bad('Punch OUT must be after Punch IN.');
+  document.getElementById('aa-save').disabled=true;
+  const late=at(tin)>new Date(at((settings.OfficeInTime||'09:30').slice(0,5)).getTime()+(parseInt(settings.RelaxationMinutes)||0)*60000);
+  const early=tout&&at(tout)<at((settings.OfficeOutTime||'18:30').slice(0,5));
+  const hours=tout?Math.min((at(tout)-at(tin))/3600000,parseFloat(settings.RequiredHours||7)):null;
+  const {error}=await sb.from('attendance').insert({emp_id:emp,date,in_time:at(tin).toISOString(),out_time:tout?at(tout).toISOString():null,
+    hours_worked:hours===null?0:parseFloat(hours.toFixed(4)),attendance_type:v('aa-type'),out_type:tout?v('aa-type'):null,
+    status:early?'Early Leave':late?'Late':'On Time',remarks:'Added by admin: '+note});
+  if(error)return bad(error.code==='23505'?'This employee already has a record on '+date+'. Use Edit in the list instead.':error.message);
+  document.getElementById('f-emp').value=emp;document.getElementById('f-type').value='';document.getElementById('f-stat').value='';
+  if(date<document.getElementById('f-from').value)document.getElementById('f-from').value=date;
+  if(date>document.getElementById('f-to').value)document.getElementById('f-to').value=date;
+  closeModal();loadAtt();
+  const {data:paid}=await sb.from('salary').select('id').eq('emp_id',emp).eq('month',date.slice(0,7)).limit(1);
+  toast(paid?.length?'Attendance added. Salary for this month was already calculated, so calculate it again.':'Attendance added','success',paid?.length?8000:3500);
 }
 function editAtt(id){
   const r=attData.find(x=>x.id===id);if(!r)return;
@@ -1122,7 +1167,7 @@ async function renderHolidays(year){
       <button class="btn btn-primary btn-sm" onclick="addHoliday()">Add Holiday</button>
     </div>
     <div style="font-size:.8rem;color:#6b7280;margin-top:4px;padding:8px 12px;background:#f9fafb;border-radius:8px;border:1px solid #e5e7eb">
-      <strong>General</strong> — Mandatory paid holiday for all. <strong>Restricted</strong> — Employees must apply for it; up to 3 per year. If not applied and they don't come, it counts as LOP.
+      <strong>General</strong> — Mandatory paid holiday for all. <strong>Restricted</strong> — Employees must apply for it; up to 3 per year. If not applied and they don't come, a CL is used. With no CL left, it counts as LOP.
     </div>
   </div>
 
@@ -1572,7 +1617,7 @@ function classifyMonth({y,mo,reqH,outTime,offSats,holidays,atts,leaves,asOf,clLe
     else if(l&&l.status==='Approved'&&l.leave_type==='RH'&&rh)set('RH','RH: '+(h.name||''),reqH);
     else if(ds>=asOf)set('future','Upcoming',reqH);
     else if(l&&!isAutoLeave(l))set('LOP','LOP',0);
-    else if(!rh&&clLeft>=1){clLeft--;set('CL','Casual Leave',reqH);day.auto=true;}
+    else if(clLeft>=1){clLeft--;set('CL','Casual Leave',reqH);day.auto=true;}
     else{set('LOP',l?'LOP':'Absent',0);day.auto=!l;}
     days.push(day);
   }
