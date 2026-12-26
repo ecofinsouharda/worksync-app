@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#ff7e5f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Work Sync">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff7e5f'/%3E%3Cpath d='M9 17l5 5 9-12' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Work Sync — Attendance</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js" onerror="alert('config.js is missing. Upload it to GitHub next to this page.')"></script>
+<style>
+  :root {
+    --g1:#ff7e5f; --g2:#feb47b;
+    --grad:linear-gradient(135deg,#ff7e5f,#feb47b);
+    --grad-r:linear-gradient(135deg,#feb47b,#ff7e5f);
+    --success:#16a34a; --success-bg:#f0fdf4;
+    --warning:#d97706; --warning-bg:#fffbeb;
+    --danger:#dc2626; --danger-bg:#fef2f2;
+    --surface:#fff; --surface-2:#fafaf9; --border:#e5e7eb;
+    --text:#1c1917; --text-2:#57534e; --text-3:#a8a29e;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+  html,body{min-height:100vh;background:var(--surface-2);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;color:var(--text);}
+
+  #loading{position:fixed;inset:0;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:999;}
+  .spinner{width:36px;height:36px;border:3px solid #f0ebe8;border-top-color:var(--g1);border-radius:50%;animation:spin .7s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  #error-page{display:none;min-height:100vh;flex-direction:column;align-items:center;justify-content:center;padding:32px;text-align:center;gap:12px;}
+  #error-page h2{font-size:1.3rem;color:var(--danger);}
+  #error-page p{color:var(--text-2);font-size:.9rem;line-height:1.6;}
+
+  /* DONE PAGE */
+  #done-page{display:none;min-height:100vh;flex-direction:column;align-items:center;padding:0 16px 48px;background:var(--surface-2);}
+  .done-card{background:var(--surface);border-radius:20px;border:1px solid var(--border);padding:28px 24px;margin-top:16px;width:100%;max-width:420px;box-shadow:0 2px 12px rgba(255,126,95,.08);}
+  .done-check{width:64px;height:64px;background:var(--success-bg);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;}
+  .done-check svg{width:32px;height:32px;stroke:var(--success);}
+  .done-title{text-align:center;font-size:1.2rem;font-weight:700;margin-bottom:4px;}
+  .done-sub{text-align:center;font-size:.85rem;color:var(--text-2);margin-bottom:16px;}
+  .hours-big{text-align:center;font-size:3rem;font-weight:800;background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;letter-spacing:-1px;line-height:1;margin:12px 0 4px;}
+  .hours-label{text-align:center;font-size:.78rem;color:var(--text-3);font-weight:600;text-transform:uppercase;letter-spacing:.06em;margin-bottom:20px;}
+
+  /* MAIN */
+  #main{display:none;max-width:420px;margin:0 auto;padding:0 16px 60px;}
+
+  /* HEADER */
+  .app-header{text-align:center;padding:28px 0 18px;}
+  .app-logo-img{height:50px;object-fit:contain;display:block;margin:0 auto 10px;}
+  .app-company-name{font-size:1.4rem;font-weight:800;background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;line-height:1.2;}
+  .app-name{font-size:.8rem;color:var(--text-3);font-weight:500;margin-top:3px;letter-spacing:.03em;}
+
+  /* EMPLOYEE CARD */
+  .emp-card{background:var(--grad);border-radius:20px;padding:24px 20px;text-align:center;margin-bottom:14px;box-shadow:0 4px 20px rgba(255,126,95,.3);}
+  .emp-avatar{width:80px;height:80px;border-radius:50%;object-fit:cover;background:rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:800;color:#fff;overflow:hidden;border:3px solid rgba(255,255,255,.5);margin:0 auto 14px;}
+  .emp-avatar img{width:100%;height:100%;object-fit:cover;}
+  .emp-name{font-size:1.15rem;font-weight:700;color:#fff;}
+  .emp-desig{font-size:.82rem;color:rgba(255,255,255,.8);margin-top:3px;}
+  .emp-badges{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap;}
+  .emp-badge{background:rgba(255,255,255,.22);color:#fff;font-size:.75rem;font-weight:600;padding:4px 12px;border-radius:99px;backdrop-filter:blur(4px);}
+
+  /* DATE TIME */
+  .dt-row{background:var(--surface);border-radius:var(--radius);padding:14px 18px;display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border:1px solid var(--border);}
+  .dt-date{font-size:.85rem;color:var(--text-2);}
+  .dt-day{font-size:.75rem;color:var(--text-3);margin-top:1px;}
+  .dt-time{font-size:1.4rem;font-weight:700;background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;font-variant-numeric:tabular-nums;}
+
+  /* CARD */
+  .card{background:var(--surface);border-radius:var(--radius);padding:16px 18px;margin-bottom:12px;border:1px solid var(--border);}
+  .card-label{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:12px;}
+
+  /* STATUS */
+  .status-row{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--border);}
+  .status-row:last-child{border-bottom:none;}
+  .sr-key{font-size:.82rem;color:var(--text-2);}
+  .sr-val{font-size:.82rem;font-weight:600;}
+
+  /* LOCATION */
+  .loc-row{display:flex;align-items:center;gap:10px;}
+  .loc-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+  .loc-dot.red{background:var(--danger);animation:pulse 1.2s infinite;}
+  .loc-dot.green{background:var(--success);}
+  .loc-dot.yellow{background:var(--warning);}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+  .loc-text{font-size:.88rem;font-weight:500;}
+  .loc-dist{font-size:.78rem;color:var(--text-3);margin-top:2px;}
+
+  /* RADIO */
+  .radio-list{display:flex;flex-direction:column;gap:8px;}
+  .radio-opt{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1.5px solid var(--border);border-radius:10px;cursor:pointer;transition:all .15s;}
+  .radio-opt:has(input:checked){border-color:var(--g1);background:linear-gradient(135deg,rgba(255,126,95,.06),rgba(254,180,123,.06));}
+  .radio-opt input{width:17px;height:17px;accent-color:var(--g1);cursor:pointer;flex-shrink:0;}
+  .radio-opt .opt-label{font-size:.9rem;font-weight:500;}
+
+  textarea{width:100%;border:1.5px solid var(--border);border-radius:10px;padding:10px 12px;font-size:.9rem;font-family:inherit;resize:none;outline:none;transition:border-color .15s;background:var(--surface);color:var(--text);}
+  textarea:focus{border-color:var(--g1);}
+
+  .alert{padding:12px 14px;border-radius:10px;font-size:.85rem;margin-bottom:12px;line-height:1.5;}
+  .alert-danger{background:var(--danger-bg);color:var(--danger);border:1px solid #fecaca;}
+  .alert-success{background:var(--success-bg);color:var(--success);border:1px solid #bbf7d0;}
+  .alert-warn{background:var(--warning-bg);color:var(--warning);border:1px solid #fde68a;}
+
+  .tag{display:inline-block;padding:2px 9px;border-radius:99px;font-size:.75rem;font-weight:600;}
+  .tag-green{background:var(--success-bg);color:var(--success);}
+  .tag-yellow{background:var(--warning-bg);color:var(--warning);}
+  .tag-orange{background:#fff7ed;color:#c2410c;}
+  .tag-red{background:var(--danger-bg);color:var(--danger);}
+
+  /* BUTTONS */
+  .btn{width:100%;padding:15px;border-radius:12px;border:none;font-size:1rem;font-weight:700;cursor:pointer;transition:all .15s;display:flex;align-items:center;justify-content:center;gap:8px;letter-spacing:.01em;}
+  .btn:disabled{opacity:.45;cursor:not-allowed;}
+  .btn-primary{background:var(--grad);color:#fff;box-shadow:0 4px 14px rgba(255,126,95,.35);}
+  .btn-primary:hover:not(:disabled){box-shadow:0 6px 20px rgba(255,126,95,.45);transform:translateY(-1px);}
+  .btn-danger{background:var(--danger);color:#fff;}
+  .btn-danger:hover:not(:disabled){background:#b91c1c;}
+
+  .portal-link{text-align:center;margin-top:20px;}
+  .portal-link a{font-size:.85rem;background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;text-decoration:none;font-weight:600;}
+
+  /* DONE HEADER */
+  .done-header{width:100%;max-width:420px;text-align:center;padding-top:28px;}
+
+  /* TOAST */
+  #toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(16px);background:#1c1917;color:#fff;padding:12px 22px;border-radius:12px;font-size:.875rem;font-weight:500;z-index:9999;opacity:0;pointer-events:none;transition:all .25s;white-space:nowrap;max-width:90vw;}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+  #toast.success{background:#14532d;}
+  #toast.error{background:#7f1d1d;}
+
+  .divider{height:1px;background:var(--border);margin:14px 0;}
+
+  #offline-banner{display:none;background:linear-gradient(90deg,#7c3aed,#6d28d9);color:#fff;text-align:center;padding:8px;font-size:.82rem;font-weight:500;}
+</style>
+</head>
+<body>
+
+<div id="offline-banner">You are offline — data will sync when connection is restored</div>
+<div id="loading"><div class="spinner"></div><p style="color:var(--text-3);font-size:.875rem">Loading…</p></div>
+
+<div id="error-page">
+  <div style="font-size:2.5rem">&#128274;</div>
+  <h2 id="err-title">Invalid Link</h2>
+  <p id="err-msg">This attendance link is invalid or deactivated. Contact your administrator.</p>
+</div>
+
+<!-- DONE PAGE -->
+<div id="done-page">
+  <div class="done-header" id="done-header-wrap"></div>
+  <div class="done-card">
+    <div class="done-check"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+    <div class="done-title">Attendance complete</div>
+    <div class="done-sub" id="done-date-label"></div>
+    <div class="hours-big" id="done-hours">—</div>
+    <div class="hours-label">hours worked today</div>
+    <div id="done-status-rows"></div>
+  </div>
+  <div style="width:100%;max-width:420px;margin-top:12px">
+    <a href="employee-portal.html" style="display:block;text-align:center;font-size:.85rem;font-weight:600;padding:12px;text-decoration:none;background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">View full attendance history</a>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div id="main">
+  <div class="app-header" id="app-header-wrap"></div>
+
+  <div class="emp-card">
+    <div class="emp-avatar" id="emp-avatar">?</div>
+    <div class="emp-name" id="emp-name">—</div>
+    <div class="emp-desig" id="emp-desig">—</div>
+    <div class="emp-badges">
+      <span class="emp-badge" id="emp-id-lbl"></span>
+      <!-- CL balance removed from attendance page -->
+    </div>
+  </div>
+
+  <div class="dt-row">
+    <div><div class="dt-date" id="dt-date">—</div><div class="dt-day" id="dt-day">—</div></div>
+    <div class="dt-time" id="dt-clock">—</div>
+  </div>
+
+  <div class="card" id="today-card" style="display:none">
+    <div class="card-label">Today</div>
+    <div id="today-rows"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Location</div>
+    <div class="loc-row">
+      <div class="loc-dot red" id="loc-dot"></div>
+      <div><div class="loc-text" id="loc-text">Getting your location…</div><div class="loc-dist" id="loc-dist"></div></div>
+    </div>
+  </div>
+
+  <div id="loc-warn"></div>
+
+  <div class="card" id="type-card">
+    <div class="card-label" id="type-label">Punch IN type</div>
+    <div class="radio-list" id="type-list"><div style="color:var(--text-3);font-size:.85rem">Loading…</div></div>
+  </div>
+
+  <!-- FIELD VISIT EXTRA DETAILS — shown only when Field Visit is selected -->
+  <div class="card" id="fv-card" style="display:none">
+    <div class="card-label">Field Visit Details <span style="color:#dc2626">*Required</span></div>
+    <div style="margin-bottom:12px">
+      <label style="display:block;font-size:.8rem;font-weight:600;color:#374151;margin-bottom:5px">Customer / Client Name</label>
+      <input id="fv-customer" type="text" placeholder="e.g. Rajesh Kumar / ABC Traders" style="width:100%;padding:10px 12px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:.93rem;font-family:inherit;outline:none;background:#fff;color:#111">
+    </div>
+    <div style="margin-bottom:12px">
+      <label style="display:block;font-size:.8rem;font-weight:600;color:#374151;margin-bottom:5px">Visit Location / Address</label>
+      <input id="fv-place" type="text" placeholder="e.g. Shop No. 12, MG Road, Bengaluru" style="width:100%;padding:10px 12px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:.93rem;font-family:inherit;outline:none;background:#fff;color:#111">
+    </div>
+    <div style="margin-bottom:12px">
+      <label style="display:block;font-size:.8rem;font-weight:600;color:#374151;margin-bottom:5px">Site Photo <span style="font-weight:400;color:#9ca3af">(required)</span></label>
+      <input id="fv-photo-input" type="file" accept="image/*" capture="environment" onchange="previewFVPhoto(this)" style="display:none">
+      <div id="fv-photo-box" onclick="document.getElementById('fv-photo-input').click()" style="border:2px dashed #e5e7eb;border-radius:12px;padding:20px;text-align:center;cursor:pointer;background:#fafafa;transition:border-color .15s">
+        <div id="fv-photo-preview" style="display:none"><img id="fv-photo-img" style="max-height:160px;border-radius:8px;max-width:100%"></div>
+        <div id="fv-photo-placeholder">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;margin:0 auto 8px"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          <div style="font-size:.85rem;color:#9ca3af">Tap to take photo</div>
+          <div style="font-size:.75rem;color:#d1d5db;margin-top:3px">Photo will include GPS location</div>
+        </div>
+      </div>
+      <div id="fv-geo-tag" style="margin-top:8px;font-size:.78rem;color:#6b7280;display:none">
+        <span style="color:#059669">📍</span> GPS tagged: <span id="fv-geo-text"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="remarks-card">
+    <div class="card-label">Remarks (optional)</div>
+    <textarea id="remarks" rows="2" placeholder="Add a note…"></textarea>
+  </div>
+
+  <div id="action-area"></div>
+  <div class="portal-link"><a href="employee-portal.html">Go to My Portal &rarr;</a></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const STORAGE_URL=WS_URL+'/storage/v1/object/public';
+let sb=wsClient(); // init() adds the employee's link token
+const IST={timeZone:'Asia/Kolkata'};
+let emp=null,settings={},todayRec=null,punchTypes=[];
+let userLat=null,userLng=null,distM=null,locOK=false;
+
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+window.addEventListener('online',()=>document.getElementById('offline-banner').style.display='none');
+window.addEventListener('offline',()=>document.getElementById('offline-banner').style.display='block');
+if(!navigator.onLine) document.getElementById('offline-banner').style.display='block';
+
+function todayStr(){return new Intl.DateTimeFormat('en-CA',IST).format(new Date());}
+function fmtTime(ts){if(!ts)return'—';return new Intl.DateTimeFormat('en-IN',{...IST,hour:'2-digit',minute:'2-digit',hour12:true}).format(new Date(ts));}
+function haversine(la1,lo1,la2,lo2){const R=6371000,dL=(la2-la1)*Math.PI/180,dO=(lo2-lo1)*Math.PI/180;const a=Math.sin(dL/2)**2+Math.cos(la1*Math.PI/180)*Math.cos(la2*Math.PI/180)*Math.sin(dO/2)**2;return Math.round(R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a)));}
+function toast(msg,type='',dur=3000){const el=document.getElementById('toast');el.textContent=msg;el.className='show '+(type||'');clearTimeout(el._t);el._t=setTimeout(()=>el.className='',dur);}
+function getType(){return document.querySelector('input[name="att-type"]:checked')?.value||punchTypes[0]||'At Branch';}
+
+function startClock(){
+  const tick=()=>{const n=new Date();
+    document.getElementById('dt-clock').textContent=new Intl.DateTimeFormat('en-IN',{...IST,hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).format(n);
+    document.getElementById('dt-date').textContent=new Intl.DateTimeFormat('en-IN',{...IST,day:'numeric',month:'long',year:'numeric'}).format(n);
+    document.getElementById('dt-day').textContent=new Intl.DateTimeFormat('en-IN',{...IST,weekday:'long'}).format(n);};
+  tick();setInterval(tick,1000);
+}
+
+// BRANDING — company name TOP, app name below
+function buildHeader(container){
+  const company=settings.CompanyName||'Work Sync';
+  const appName=settings.AppName||'Work Sync';
+  const logo=settings.LogoUrl||'';
+  document.title=`${company} — Attendance`;
+  let html='';
+  if(logo) html+=`<img src="${logo}" style="height:50px;object-fit:contain;display:block;margin:0 auto 10px" alt="${company}" onerror="this.style.display='none'">`;
+  html+=`<div class="app-company-name">${company}</div>`;
+  html+=`<div class="app-name">${appName} &bull; Attendance Portal</div>`;
+  container.innerHTML=html;
+}
+
+function renderTypeList(){
+  const list=document.getElementById('type-list');
+  if(!punchTypes.length){list.innerHTML='<div style="color:var(--text-3);font-size:.85rem">No types configured</div>';return;}
+  list.innerHTML=punchTypes.map((t,i)=>`
+    <label class="radio-opt">
+      <input type="radio" name="att-type" value="${t}" ${i===0?'checked':''}>
+      <span class="opt-label">${t}</span>
+    </label>`).join('');
+  document.querySelectorAll('input[name="att-type"]').forEach(r=>r.addEventListener('change',()=>{
+    checkBranchWarn(parseInt(settings.AllowedRadiusMeters||100));
+    toggleFieldVisitCard();
+  }));
+  toggleFieldVisitCard();
+}
+
+// Show/hide field visit card based on selected type
+function toggleFieldVisitCard(){
+  const type=getType();
+  const fvCard=document.getElementById('fv-card');
+  if(!fvCard)return;
+  fvCard.style.display=(type==='Field Visit'&&!nearBranch2&&!todayRec)?'block':'none';
+}
+
+// Preview photo selected for field visit
+function previewFVPhoto(input){
+  const file=input.files[0];
+  if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    document.getElementById('fv-photo-img').src=e.target.result;
+    document.getElementById('fv-photo-preview').style.display='block';
+    document.getElementById('fv-photo-placeholder').style.display='none';
+  };
+  reader.readAsDataURL(file);
+  // Show geo tag if GPS available
+  if(locOK&&userLat&&userLng){
+    document.getElementById('fv-geo-tag').style.display='block';
+    document.getElementById('fv-geo-text').textContent=`${userLat.toFixed(5)}, ${userLng.toFixed(5)}`;
+  }
+}
+
+// Upload photo to Supabase storage and return public URL
+async function uploadFVPhoto(file, empId){
+  const ext=file.name.split('.').pop()||'jpg';
+  const path=`field-visits/${empId}_${Date.now()}_${crypto.randomUUID()}.${ext}`;
+  const {error}=await wsClient().storage.from('employee-photos').upload(path,file,{contentType:file.type});
+  if(error)throw new Error('Photo upload failed: '+error.message);
+  const {data:pub}=sb.storage.from('employee-photos').getPublicUrl(path);
+  return pub.publicUrl;
+}
+
+// Validate field visit fields — returns error string or null
+function validateFieldVisit(){
+  if(getType()!=='Field Visit'||nearBranch2)return null;
+  const customer=document.getElementById('fv-customer')?.value.trim();
+  const place=document.getElementById('fv-place')?.value.trim();
+  const photo=document.getElementById('fv-photo-input')?.files[0];
+  if(!customer)return'Please enter the customer / client name.';
+  if(!place)return'Please enter the visit location.';
+  if(!photo)return'Please take a site photo for field visit.';
+  return null;
+}
+
+// LOCATION
+function startLoc(){
+  if(!navigator.geolocation){locFail('Geolocation not supported by this browser');return;}
+  navigator.geolocation.getCurrentPosition(locOkFn,()=>locFail('Location denied. Please allow GPS and reload.'),{enableHighAccuracy:true,timeout:15000});
+}
+function locOkFn(pos){
+  userLat=pos.coords.latitude;userLng=pos.coords.longitude;
+  const oLat=parseFloat(settings.OfficeLat||12.9716),oLng=parseFloat(settings.OfficeLong||77.5946);
+  distM=haversine(userLat,userLng,oLat,oLng);
+  const allowed=parseInt(settings.AllowedRadiusMeters||100);
+  document.getElementById('loc-dot').className='loc-dot green';
+  document.getElementById('loc-text').textContent='Location captured';
+  document.getElementById('loc-dist').textContent=distM+'m from main office';
+  locOK=true;
+
+  checkSecondOffice();
+  checkBranchWarn(allowed);renderActionBtn();
+}
+
+// Second office: inside its radius, Field Visit needs no customer, place or photo
+let nearBranch2=false;
+function secondOfficeName(){return settings.Branch2Name||'Second Office';}
+function checkSecondOffice(){
+  nearBranch2=false;
+  const lat=parseFloat(settings.Branch2Lat),lng=parseFloat(settings.Branch2Long);
+  if(settings.Branch2Enabled!=='true'||isNaN(lat)||isNaN(lng))return;
+  const dist=haversine(userLat,userLng,lat,lng);
+  nearBranch2=dist<=(parseInt(settings.Branch2RadiusMeters)||50);
+  document.getElementById('loc-dist').textContent=`${distM}m from main office · ${dist}m from ${secondOfficeName()}`;
+  toggleFieldVisitCard();
+}
+function locFail(msg){
+  document.getElementById('loc-dot').className='loc-dot red';
+  document.getElementById('loc-text').textContent=msg;
+  locOK=false;nearBranch2=false;toggleFieldVisitCard();renderActionBtn();
+}
+
+// LOCATION WARNING & BUTTON STATE
+// Rule: "At Branch" requires GPS + within radius. Others: GPS not required.
+function checkBranchWarn(allowed){
+  const w=document.getElementById('loc-warn');
+  const t=getType();
+  const isOut=todayRec?.in_time&&!todayRec?.out_time;
+  const action=isOut?'Punch OUT':'Punch IN';
+  if(!locOK){
+    // GPS not yet available — show warning for all types
+    w.innerHTML=`<div class="alert alert-warn">GPS is required for ${action}. Please allow location access and reload the page.</div>`;
+  } else if(t==='At Branch' && distM>allowed){
+    // GPS available but too far for branch
+    w.innerHTML=`<div class="alert alert-danger">You are <strong>${distM}m</strong> away. "At Branch" requires you within <strong>${allowed}m</strong> of the office.</div>`;
+  } else if(t==='Field Visit' && nearBranch2 && !isOut){
+    w.innerHTML='<div class="alert alert-success"></div>';
+    w.firstChild.textContent=`You are at ${secondOfficeName()}. Punch in directly, no photo or customer name needed.`;
+  } else {
+    w.innerHTML='';
+  }
+  renderActionBtn();
+}
+
+// GPS is REQUIRED for all types.
+// For "At Branch": must be within main office radius.
+// For other types: GPS needed but no radius restriction.
+function isActionBlocked(){
+  if(!locOK) return true;
+  const t=getType();
+  if(t==='At Branch'){
+    const allowed=parseInt(settings.AllowedRadiusMeters||100);
+    return distM>allowed;
+  }
+  return false;
+}
+
+function renderActionBtn(){
+  const area=document.getElementById('action-area');
+  // DUPLICATE GUARD — if already punched in and out, show done
+  if(todayRec?.out_time){
+    document.getElementById('type-card').style.display='none';
+    document.getElementById('remarks-card').style.display='none';
+    area.innerHTML=`<div class="alert alert-success" style="text-align:center;font-weight:600">Attendance complete for today</div>`;
+    return;
+  }
+  // PUNCH IN state
+  if(!todayRec){
+    const blocked=isActionBlocked();
+    area.innerHTML=`<button class="btn btn-primary" id="in-btn" onclick="doPunchIn()" ${blocked?'disabled':''}>Punch IN</button>`;
+    if(blocked&&getType()==='At Branch'&&!locOK){
+      document.getElementById('in-btn').title='Enable GPS to punch in at branch';
+    }
+    return;
+  }
+  // PUNCH OUT state — already punched in
+  if(todayRec.in_time&&!todayRec.out_time){
+    document.getElementById('type-label').textContent='Punch OUT type';
+    const blocked=isActionBlocked();
+    area.innerHTML=`<button class="btn btn-danger" id="out-btn" onclick="doPunchOut()" ${blocked?'disabled':''}>Punch OUT</button>`;
+  }
+}
+
+function renderTodayCard(){
+  const r=todayRec;
+  if(!r){document.getElementById('today-card').style.display='none';return;}
+  const sc={'On Time':'green','Late':'yellow','Early Leave':'orange','Absent':'red'};
+  let rows=`
+    <div class="status-row"><span class="sr-key">Punch IN</span><span class="sr-val">${fmtTime(r.in_time)}</span></div>
+    <div class="status-row"><span class="sr-key">IN Type</span><span class="sr-val">${r.attendance_type||'—'}</span></div>`;
+  if(r.out_time) rows+=`
+    <div class="status-row"><span class="sr-key">Punch OUT</span><span class="sr-val">${fmtTime(r.out_time)}</span></div>
+    <div class="status-row"><span class="sr-key">OUT Type</span><span class="sr-val">${r.out_type||'—'}</span></div>
+    <div class="status-row"><span class="sr-key">Hours worked</span><span class="sr-val" style="font-weight:700;background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">${Number(r.hours_worked).toFixed(2)}h</span></div>`;
+  rows+=`<div class="status-row"><span class="sr-key">Status</span><span class="sr-val"><span class="tag tag-${sc[r.status]||'yellow'}">${r.status||'—'}</span></span></div>`;
+  document.getElementById('today-rows').innerHTML=rows;
+  document.getElementById('today-card').style.display='block';
+}
+
+async function loadToday(){
+  const today = todayStr();
+  // Auto-complete any past records with in_time but no out_time
+  // These get completed with the OfficeOutTime from settings
+  await autoCompleteMissingPunchOuts(today);
+
+  const {data}=await sb.from('attendance').select('*').eq('emp_id',emp.emp_id).eq('date',today).maybeSingle();
+  todayRec=data;renderTodayCard();renderActionBtn();toggleFieldVisitCard();
+}
+
+async function autoCompleteMissingPunchOuts(todayDate){
+  // Find any records for this employee with in_time but no out_time, excluding today
+  const {data:incomplete}=await sb.from('attendance')
+    .select('*')
+    .eq('emp_id',emp.emp_id)
+    .is('out_time',null)
+    .not('in_time','is',null)
+    .lt('date', todayDate) // only past dates, not today
+    .limit(10);
+
+  if(!incomplete||!incomplete.length) return;
+
+  const offOut = settings.OfficeOutTime||'18:30';
+  const reqH = parseFloat(settings.RequiredHours||7);
+  const [offH,offM] = offOut.split(':').map(Number);
+
+  for(const rec of incomplete){
+    // Build the office out time for that specific date in IST
+    const outISO = new Date(`${rec.date}T${String(offH).padStart(2,'0')}:${String(offM).padStart(2,'0')}:00+05:30`).toISOString();
+    const inTime = new Date(rec.in_time);
+    const outTime = new Date(outISO);
+    const effectiveOut = outTime > inTime ? outTime : new Date(`${rec.date}T23:59:00+05:30`);
+    const rawH = (effectiveOut - inTime) / 3600000;
+    const hours_worked = parseFloat(Math.min(rawH, reqH).toFixed(4));
+    // Status: if before office out time = Early Leave, else On Time (keep original if On Time/Late)
+    const newStatus = rec.status === 'Late' ? 'Late' : (effectiveOut < outTime ? 'Early Leave' : rec.status || 'On Time');
+    await sb.from('attendance').update({
+      out_time: effectiveOut.toISOString(),
+      hours_worked,
+      out_type: rec.attendance_type || 'At Branch',
+      status: newStatus,
+      remarks: (rec.remarks ? rec.remarks + ' | ' : '') + 'Auto punch-out: ' + offOut
+    }).eq('id',rec.id);
+  }
+}
+
+async function doPunchIn(){
+  // DUPLICATE GUARD
+  if(todayRec?.in_time){toast('Already punched in today','error');return;}
+  const btn=document.getElementById('in-btn');
+  if(btn) btn.disabled=true;
+
+  // Validate field visit fields before proceeding
+  const fvErr=validateFieldVisit();
+  if(fvErr){toast(fvErr,'error');if(btn)btn.disabled=false;return;}
+
+  const now=new Date(),type=getType(),remarks=document.getElementById('remarks').value.trim();
+  const offIn=settings.OfficeInTime||'09:30',relax=parseInt(settings.RelaxationMinutes||15);
+  const [ih,im]=offIn.split(':').map(Number);
+  const cutoff=new Date();cutoff.setHours(ih,im+relax,0,0);
+  const status=now>cutoff?'Late':'On Time';
+
+  // Build field visit extras
+  let fvPhotoUrl=null, fvRemarks=remarks;
+  if(type==='Field Visit'&&nearBranch2){
+    fvRemarks=`At ${secondOfficeName()}${remarks?' | '+remarks:''}`;
+  }else if(type==='Field Visit'){
+    const customer=document.getElementById('fv-customer').value.trim();
+    const place=document.getElementById('fv-place').value.trim();
+    const photoFile=document.getElementById('fv-photo-input').files[0];
+    // Upload photo
+    if(btn)btn.textContent='Uploading photo…';
+    try{ fvPhotoUrl=await uploadFVPhoto(photoFile,emp.emp_id); }
+    catch(e){ toast(e.message,'error');if(btn){btn.disabled=false;btn.textContent='Punch IN';}return; }
+    // Append customer and place to remarks
+    const geoTag=locOK?` [GPS: ${userLat?.toFixed(5)},${userLng?.toFixed(5)}]`:'';
+    fvRemarks=`Customer: ${customer} | Place: ${place}${geoTag}${remarks?' | '+remarks:''}`;
+    if(btn)btn.textContent='Saving…';
+  }
+
+  const {error}=await sb.from('attendance').insert({
+    emp_id:emp.emp_id,date:todayStr(),in_time:now.toISOString(),
+    attendance_type:type,status,
+    in_lat:locOK?userLat:null,in_long:locOK?userLng:null,
+    distance_meters:locOK?distM:null,
+    remarks:fvRemarks||null,
+    // Store photo URL in remarks if no dedicated column — prefix with [FV_PHOTO:]
+    ...(fvPhotoUrl?{remarks:(fvRemarks||'')+(fvPhotoUrl?` [FV_PHOTO:${fvPhotoUrl}]`:'')}: {})
+  });
+  if(error){
+    toast('Error: '+error.message,'error');
+    if(btn){btn.disabled=false;btn.textContent='Punch IN';}
+    return;
+  }
+  toast('Punched IN at '+fmtTime(now.toISOString()),'success');
+  await loadToday();
+}
+
+async function doPunchOut(){
+  // DUPLICATE GUARD
+  if(!todayRec?.in_time){toast('No punch-in record found','error');return;}
+  if(todayRec?.out_time){toast('Already punched out today','error');return;}
+  const btn=document.getElementById('out-btn');
+  if(btn) btn.disabled=true;
+  const now=new Date(),type=getType(),remarks=document.getElementById('remarks').value.trim();
+  const reqH=parseFloat(settings.RequiredHours||7);
+  const rawH=(now-new Date(todayRec.in_time))/3600000;
+  const hours_worked=parseFloat(Math.min(rawH,reqH).toFixed(4));
+  const [oh,om]=(settings.OfficeOutTime||'18:30').split(':').map(Number);
+  const cutout=new Date();cutout.setHours(oh,om,0,0);
+  let status=todayRec.status;
+  if(now<cutout)status='Early Leave';
+  const {error}=await sb.from('attendance').update({
+    out_time:now.toISOString(),hours_worked,out_type:type,
+    out_lat:locOK?userLat:null,out_long:locOK?userLng:null,
+    out_distance_meters:locOK?distM:null,
+    status,remarks:remarks||todayRec.remarks||null
+  }).eq('id',todayRec.id);
+  if(error){toast('Error: '+error.message,'error');if(btn)btn.disabled=false;return;}
+  await loadToday();
+  showDonePage(hours_worked,status);
+}
+
+function showDonePage(hours,status){
+  document.getElementById('main').style.display='none';
+  document.getElementById('done-page').style.display='flex';
+  buildHeader(document.getElementById('done-header-wrap'));
+  document.getElementById('done-date-label').textContent=new Intl.DateTimeFormat('en-IN',{...IST,weekday:'long',day:'numeric',month:'long'}).format(new Date());
+  document.getElementById('done-hours').textContent=Number(hours).toFixed(2);
+  const sc={'On Time':'green','Late':'yellow','Early Leave':'orange','Absent':'red'};
+  const r=todayRec;
+  document.getElementById('done-status-rows').innerHTML=`
+    <div class="divider"></div>
+    <div class="status-row"><span class="sr-key">Punch IN</span><span class="sr-val">${fmtTime(r?.in_time)}</span></div>
+    <div class="status-row"><span class="sr-key">IN type</span><span class="sr-val">${r?.attendance_type||'—'}</span></div>
+    <div class="status-row"><span class="sr-key">Punch OUT</span><span class="sr-val">${fmtTime(r?.out_time)}</span></div>
+    <div class="status-row"><span class="sr-key">OUT type</span><span class="sr-val">${r?.out_type||'—'}</span></div>
+    <div class="status-row"><span class="sr-key">Status</span><span class="sr-val"><span class="tag tag-${sc[status]||'yellow'}">${status}</span></span></div>`;
+}
+
+async function init(){
+  // Get token from URL first; fall back to localStorage for PWA home screen launches
+  // When added to home screen, iOS/Android strips ?token=... from the URL
+  let token = new URLSearchParams(location.search).get('token');
+
+  if(token){
+    // Fresh link visit — save token for future PWA launches
+    localStorage.setItem('ws_att_token', token);
+  } else {
+    // PWA home screen launch — retrieve saved token
+    token = localStorage.getItem('ws_att_token');
+  }
+
+  if(!token){
+    showErr(
+      'Setup required',
+      'Open your personal attendance link once in the browser first, then add it to your home screen. Contact your admin for your personal link.'
+    );
+    return;
+  }
+  sb=wsClient({'x-access-token':token});
+  try{
+    const {data:sArr,error:sErr}=await sb.from('settings').select('*');
+    if(sErr){showErr('Settings error',sErr.message);return;}
+    (sArr||[]).forEach(r=>settings[r.key]=r.value);
+
+    const {data:ptData}=await sb.from('punch_types').select('name').eq('active',true).order('sort_order');
+    punchTypes=(ptData||[]).map(p=>p.name);
+    if(!punchTypes.length)punchTypes=['At Branch','Field Visit','Work From Home'];
+    renderTypeList();
+
+    const {data:e,error:eErr}=await sb.rpc('attendance_profile');
+    if(eErr){showErr('Database error',eErr.message);return;}
+    if(!e){showErr('Invalid link','This link is invalid or deactivated. Contact your administrator.');return;}
+    emp=e;
+
+    const av=document.getElementById('emp-avatar');
+    if(e.photo_url){const src=e.photo_url.startsWith('http')?e.photo_url:STORAGE_URL+'/employee-photos/'+e.photo_url;av.innerHTML=`<img src="${src}" alt="${e.name}">`;}
+    else{av.textContent=e.name.charAt(0).toUpperCase();}
+    document.getElementById('emp-name').textContent=e.name;
+    document.getElementById('emp-desig').textContent=e.designation||'Employee';
+    document.getElementById('emp-id-lbl').textContent='ID: '+e.emp_id;
+    // CL balance not shown on attendance page per design
+
+    buildHeader(document.getElementById('app-header-wrap'));
+    await loadToday();
+    startLoc();startClock();
+    document.getElementById('loading').style.display='none';
+    if(todayRec?.out_time){showDonePage(todayRec.hours_worked,todayRec.status);}
+    else{document.getElementById('main').style.display='block';}
+  }catch(err){showErr('Connection error','Could not connect. Check your internet and try again.');}
+}
+function showErr(t,m){
+  document.getElementById('loading').style.display='none';
+  const ep=document.getElementById('error-page');ep.style.display='flex';
+  document.getElementById('err-title').textContent=t;document.getElementById('err-msg').textContent=m;
+}
+init();
+</script>
+</body>
+</html>
