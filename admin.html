@@ -413,16 +413,17 @@ async function renderEmployees(){
   const ym=monthIST(),yr=ym.slice(0,4);
   const [{data:emps},{data:clRows}]=await Promise.all([
     sb.from('employees').select('*').order('created_at'),
-    sb.from('leaves').select('emp_id,date').eq('leave_type','CL').eq('status','Approved').gte('date',yr+'-01-01').lte('date',yr+'-12-31')
+    sb.from('leaves').select('emp_id,date,leave_type').in('leave_type',['CL','SL']).eq('status','Approved').gte('date',yr+'-01-01').lte('date',yr+'-12-31')
   ]);
   window._cl={};
-  (emps||[]).forEach(e=>{window._cl[e.emp_id]={emp:e,raw:clRaw(e,ym,(clRows||[]).filter(l=>l.emp_id===e.emp_id).map(l=>l.date))};});
+  (emps||[]).forEach(e=>{window._cl[e.emp_id]={emp:e,raw:clRaw(e,ym,(clRows||[]).filter(l=>l.emp_id===e.emp_id&&l.leave_type==='CL').map(l=>l.date))};});
+  const slOf=e=>Math.max(0,1-(clRows||[]).filter(l=>l.emp_id===e.emp_id&&l.leave_type==='SL'&&l.date.slice(0,7)===ym).length);
   const clOf=e=>Math.max(0,window._cl[e.emp_id].raw);
   const rows=(emps||[]).map(e=>`<tr>
     <td><strong>${e.emp_id}</strong></td><td>${e.name}</td><td>${e.username||'—'}</td>
     <td>${e.designation||'—'}</td>
     <td>₹${Number(e.monthly_salary).toLocaleString('en-IN')}</td>
-    <td><span class="tag tag-blue" title="Casual Leave balance. Sick Leave is 1 per month and does not carry over.">${clOf(e)} CL</span></td>
+    <td><span class="tag tag-blue" title="CL left, and SL left for this month">${clOf(e)} CL · ${slOf(e)} SL</span></td>
     <td><span class="tag tag-${e.active?'green':'red'}">${e.active?'Active':'Inactive'}</span></td>
     <td style="white-space:nowrap">
       <button class="btn btn-outline btn-sm" onclick="editEmployee('${e.emp_id}')">Edit</button>
@@ -762,13 +763,13 @@ async function loadLeaveReport(){
     const ea=(atts||[]).filter(a=>a.emp_id===e.emp_id);
     const el=(leaves||[]).filter(l=>l.emp_id===e.emp_id);
     const present=ea.filter(a=>a.in_time).length;
-    const cl=el.filter(l=>l.leave_type==='CL').length;
-    const lop=el.filter(l=>l.leave_type==='LOP').length;
-    return `<tr ${lop>0?'style="background:#fff5f5"':''}><td><strong>${e.emp_id}</strong></td><td>${e.name}</td><td>${wd}</td><td>${present}</td><td>${cl}</td><td><span class="tag tag-${lop>0?'red':'gray'}">${lop}</span></td><td>${(holidays||[]).length}</td></tr>`;
+    const n=t=>el.filter(l=>l.leave_type===t&&l.status==='Approved').length;
+    const cl=n('CL'),sl=n('SL'),rh=n('RH'),lop=n('LOP');
+    return `<tr ${lop>0?'style="background:#fff5f5"':''}><td><strong>${e.emp_id}</strong></td><td>${e.name}</td><td>${wd}</td><td>${present}</td><td>${cl}</td><td>${sl}</td><td>${rh}</td><td><span class="tag tag-${lop>0?'red':'gray'}">${lop}</span></td><td>${(holidays||[]).length}</td></tr>`;
   }).join('');
   document.getElementById('lr-content').innerHTML=`<table>
-    <thead><tr><th>Emp ID</th><th>Name</th><th>Working Days</th><th>Present</th><th>CL</th><th>LOP</th><th>Holidays</th></tr></thead>
-    <tbody>${rows||'<tr class="empty-row"><td colspan="7">No employees</td></tr>'}</tbody>
+    <thead><tr><th>Emp ID</th><th>Name</th><th>Working Days</th><th>Present</th><th>CL</th><th>SL</th><th>RH</th><th>LOP</th><th>Holidays</th></tr></thead>
+    <tbody>${rows||'<tr class="empty-row"><td colspan="9">No employees</td></tr>'}</tbody>
   </table>`;
 }
 
