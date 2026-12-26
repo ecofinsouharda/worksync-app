@@ -248,6 +248,11 @@ function toast(msg,type='',duration=3500){
   el.textContent=msg;el.className='show '+(type||'');
   clearTimeout(el._t);el._t=setTimeout(()=>el.className='',duration);
 }
+// Text typed by people is always shown as text, never run as page code
+function esc(t){return String(t??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+// A value placed inside onclick="fn(...)", safe for names like D'Souza
+function arg(v){return esc(JSON.stringify(v??''));}
+async function saved(query){const {error}=await query;if(error){toast('Not saved: '+error.message,'error',6000);return false;}return true;}
 function setBody(html){document.getElementById('main-body').innerHTML=html;}
 function closeModal(){document.getElementById('modal-container').innerHTML='';}
 function showModal(html){document.getElementById('modal-container').innerHTML=`<div class="modal-bg" onclick="if(event.target===this)closeModal()">${html}</div>`;}
@@ -300,10 +305,10 @@ function applyBranding(){
       const logoImg=document.createElement('img');
       logoImg.src=logo;logoImg.alt=company;
       logoImg.style.cssText='height:52px;object-fit:contain;display:block;margin:0 auto';
-      logoImg.onerror=function(){lw.innerHTML='<div class="login-logo-text">'+company+'</div>';};
+      logoImg.onerror=function(){lw.innerHTML='<div class="login-logo-text">'+esc(company)+'</div>';};
       lw.innerHTML='';lw.appendChild(logoImg);
     }else{
-      lw.innerHTML=`<div class="login-logo-text">${company}</div>`;
+      lw.innerHTML=`<div class="login-logo-text">${esc(company)}</div>`;
     }
   }
   // Login subtitle
@@ -316,9 +321,9 @@ function applyBranding(){
   const sbw=document.getElementById('sb-logo-wrap');
   if(sbw){
     if(logo){
-      sbw.innerHTML=`<div style="display:flex;align-items:center;gap:8px"><img src="${logo}" style="height:24px;object-fit:contain" alt="${company}" onerror="this.style.display='none'"><span class="sb-brand-text">${company}</span></div>`;
+      sbw.innerHTML=`<div style="display:flex;align-items:center;gap:8px"><img src="${esc(logo)}" style="height:24px;object-fit:contain" alt="${esc(company)}" onerror="this.style.display='none'"><span class="sb-brand-text">${esc(company)}</span></div>`;
     }else{
-      sbw.innerHTML=`<span class="sb-brand-text">${company}</span>`;
+      sbw.innerHTML=`<span class="sb-brand-text">${esc(company)}</span>`;
     }
   }
 }
@@ -401,7 +406,7 @@ function go(tab){
   else if(tab==='leaves')renderLeaves();
   else if(tab==='leaveReport')renderLeaveReport();
   else if(tab==='salary')renderSalary();
-  else if(tab==='holidays')renderHolidays();
+  else if(tab==='holidays'){holYear=null;renderHolidays();}
   else if(tab==='punchTypes')renderPunchTypes();
   else if(tab==='settings')renderSettings();
 }
@@ -420,17 +425,17 @@ async function renderEmployees(){
   const slOf=e=>Math.max(0,1-(clRows||[]).filter(l=>l.emp_id===e.emp_id&&l.leave_type==='SL'&&l.date.slice(0,7)===ym).length);
   const clOf=e=>Math.max(0,window._cl[e.emp_id].raw);
   const rows=(emps||[]).map(e=>`<tr>
-    <td><strong>${e.emp_id}</strong></td><td>${e.name}</td><td>${e.username||'—'}</td>
-    <td>${e.designation||'—'}</td>
+    <td><strong>${e.emp_id}</strong></td><td>${esc(e.name)}</td><td>${esc(e.username||'—')}</td>
+    <td>${esc(e.designation||'—')}</td>
     <td>₹${Number(e.monthly_salary).toLocaleString('en-IN')}</td>
     <td><span class="tag tag-blue" title="CL left, and SL left for this month">${clOf(e)} CL · ${slOf(e)} SL</span></td>
     <td><span class="tag tag-${e.active?'green':'red'}">${e.active?'Active':'Inactive'}</span></td>
     <td style="white-space:nowrap">
-      <button class="btn btn-outline btn-sm" onclick="editEmployee('${e.emp_id}')">Edit</button>
-      <button class="btn btn-outline btn-sm" onclick="manageCL('${e.emp_id}','${e.name}',${clOf(e)})">Leave Bal</button>
+      <button class="btn btn-outline btn-sm" onclick="editEmployee(${arg(e.emp_id)})">Edit</button>
+      <button class="btn btn-outline btn-sm" onclick="manageCL(${arg(e.emp_id)},${arg(e.name)},${clOf(e)})">Leave Bal</button>
       <button class="btn btn-outline btn-sm" onclick="copyLink('${e.access_token}')">Copy Link</button>
-      <button class="btn btn-outline btn-sm" onclick="regenToken('${e.id}','${e.name}')">Regen Token</button>
-      <button class="btn btn-outline btn-sm" onclick="resetPw('${e.emp_id}','${e.name}')">Reset PW</button>
+      <button class="btn btn-outline btn-sm" onclick="regenToken('${e.id}',${arg(e.name)})">Regen Token</button>
+      <button class="btn btn-outline btn-sm" onclick="resetPw(${arg(e.emp_id)},${arg(e.name)})">Reset PW</button>
       <button class="btn btn-${e.active?'outline':'success'} btn-sm" onclick="toggleActive('${e.id}',${e.active})">${e.active?'Deactivate':'Activate'}</button>
     </td>
   </tr>`).join('');
@@ -449,11 +454,11 @@ async function renderEmployees(){
 async function regenToken(id,name){
   if(!confirm(`Regenerate token for ${name}? Their old link will stop working.`))return;
   const t=crypto.randomUUID();
-  await sb.from('employees').update({access_token:t}).eq('id',id);
+  if(!await saved(sb.from('employees').update({access_token:t}).eq('id',id)))return;
   toast('Token regenerated','success');renderEmployees();
 }
 async function toggleActive(id,cur){
-  await sb.from('employees').update({active:!cur}).eq('id',id);
+  if(!await saved(sb.from('employees').update({active:!cur}).eq('id',id)))return;
   toast('Updated','success');renderEmployees();
 }
 async function editEmployee(empId){
@@ -461,16 +466,16 @@ async function editEmployee(empId){
   if(!e){toast('Not found','error');return;}
   showModal(`<div class="modal"><h3>Edit Employee — ${e.emp_id}</h3>
     <div id="ee-err" class="alert alert-danger" style="display:none"></div>
-    <div class="form-row"><label>Full Name *</label><input id="ee-name" value="${e.name||''}"></div>
-    <div class="form-row"><label>Username *</label><input id="ee-username" value="${e.username||''}"></div>
-    <div class="form-row"><label>Designation</label><input id="ee-desig" value="${e.designation||''}"></div>
-    <div class="form-row"><label>Phone</label><input id="ee-phone" value="${e.phone||''}"></div>
+    <div class="form-row"><label>Full Name *</label><input id="ee-name" value="${esc(e.name)}"></div>
+    <div class="form-row"><label>Username *</label><input id="ee-username" value="${esc(e.username)}"></div>
+    <div class="form-row"><label>Designation</label><input id="ee-desig" value="${esc(e.designation)}"></div>
+    <div class="form-row"><label>Phone</label><input id="ee-phone" value="${esc(e.phone)}"></div>
     <div class="form-row"><label>Monthly Salary (₹)</label><input type="number" id="ee-salary" value="${e.monthly_salary||0}"></div>
-    <div class="form-row"><label>Photo (filename or URL)</label><input id="ee-photo" value="${e.photo_url||''}"></div>
+    <div class="form-row"><label>Photo (filename or URL)</label><input id="ee-photo" value="${esc(e.photo_url)}"></div>
     <div class="form-row"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="ee-admin" ${e.is_admin?'checked':''} ${e.emp_id===adminData.emp_id?'disabled':''}> Can open the Admin Console</label></div>
     <div class="modal-actions">
       <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="saveEmployee('${empId}')">Save</button>
+      <button class="btn btn-primary" onclick="saveEmployee(${arg(empId)})">Save</button>
     </div></div>`);
 }
 async function saveEmployee(empId){
@@ -487,7 +492,7 @@ async function saveEmployee(empId){
   closeModal();toast(`${name} updated`,'success');renderEmployees();
 }
 function manageCL(empId,name,current){
-  showModal(`<div class="modal"><h3>Leave Balance — ${name}</h3>
+  showModal(`<div class="modal"><h3>Leave Balance — ${esc(name)}</h3>
     <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px;padding:14px;margin-bottom:16px;font-size:.82rem;color:#374151;line-height:1.7">
       <strong>Leave policy:</strong><br>
       🟢 <strong>CL</strong> (Casual Leave): 1 per month. <strong>Unused carries over to next month.</strong> All CL expires Dec 31.<br>
@@ -513,7 +518,7 @@ function manageCL(empId,name,current){
     </div>
     <div class="modal-actions">
       <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="saveCL('${empId}','${name}')">Save</button>
+      <button class="btn btn-primary" onclick="saveCL(${arg(empId)},${arg(name)})">Save</button>
     </div></div>`);
 }
 function adjCL(cur,d){const i=document.getElementById('cl-new');if(i)i.value=Math.max(0,parseInt(i.value||cur)+d);}
@@ -561,12 +566,12 @@ async function addEmployee(){
   closeModal();toast('Employee added!','success');renderEmployees();
 }
 function resetPw(empId,name){
-  showModal(`<div class="modal"><h3>Reset Password — ${name}</h3>
+  showModal(`<div class="modal"><h3>Reset Password — ${esc(name)}</h3>
     <div id="rp-err" class="alert alert-danger" style="display:none"></div>
     <div class="form-row"><label>New Password</label><div class="pw-wrap"><input type="password" id="rp-pass" placeholder="Min 6 chars"><button class="pw-eye" onclick="togglePw('rp-pass',this)" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
     <div class="modal-actions">
       <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-danger" onclick="doResetPw('${empId}')">Reset</button>
+      <button class="btn btn-danger" onclick="doResetPw(${arg(empId)})">Reset</button>
     </div></div>`);
 }
 async function doResetPw(empId){
@@ -595,8 +600,9 @@ async function doResetPw(empId){
 // ── ATTENDANCE ───────────────────────────────────────────────
 let attData=[];
 async function renderAttendance(){
-  const {data:emps}=await sb.from('employees').select('emp_id,name').order('name');
-  const empOpts=(emps||[]).map(e=>`<option value="${e.emp_id}">${e.emp_id} — ${e.name}</option>`).join('');
+  const [{data:emps},{data:types}]=await Promise.all([sb.from('employees').select('emp_id,name').order('name'),sb.from('punch_types').select('name').order('sort_order')]);
+  window._types=(types||[]).map(t=>t.name);
+  const empOpts=(emps||[]).map(e=>`<option value="${esc(e.emp_id)}">${esc(e.emp_id)} — ${esc(e.name)}</option>`).join('');
   const today=new Intl.DateTimeFormat('en-CA',IST).format(new Date());
   const from=today.slice(0,8)+'01';
   setBody(`<div class="card">
@@ -604,6 +610,7 @@ async function renderAttendance(){
       <div class="fg"><label>Employee</label><select id="f-emp"><option value="">All</option>${empOpts}</select></div>
       <div class="fg"><label>From</label><input type="date" id="f-from" value="${from}"></div>
       <div class="fg"><label>To</label><input type="date" id="f-to" value="${today}"></div>
+      <div class="fg"><label>Type</label><select id="f-type"><option value="">All</option>${window._types.map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
       <div class="fg"><label>Status</label><select id="f-stat"><option value="">All</option><option>On Time</option><option>Late</option><option>Early Leave</option><option>Absent</option></select></div>
       <div class="fg"><label>&nbsp;</label><div style="display:flex;gap:6px">
         <button class="btn btn-primary btn-sm" onclick="loadAtt()">Filter</button>
@@ -611,20 +618,23 @@ async function renderAttendance(){
       </div></div>
     </div>
     <div class="tbl-wrap"><table>
-      <thead><tr><th>Date</th><th>Emp ID</th><th>Name</th><th>Type</th><th>IN</th><th>OUT Type</th><th>OUT</th><th>Hours</th><th>Status</th><th>Details</th><th>Actions</th></tr></thead>
-      <tbody id="att-tbody"><tr class="empty-row"><td colspan="11">Click Filter to load</td></tr></tbody>
-    </table></div></div>`);
+      <thead><tr><th>Date</th><th>Emp ID</th><th>Name</th><th>Type</th><th>IN</th><th>OUT Type</th><th>OUT</th><th>Hours</th><th>Distance</th><th>Status</th><th>Details</th><th>Actions</th></tr></thead>
+      <tbody id="att-tbody"></tbody>
+    </table></div><div id="att-note" style="font-size:.82rem;color:#6b7280;margin-top:10px"></div></div>`);
   loadAtt();
 }
 async function loadAtt(){
-  document.getElementById('att-tbody').innerHTML=`<tr class="empty-row"><td colspan="10"><div class="spinner" style="margin:0 auto"></div></td></tr>`;
+  document.getElementById('att-tbody').innerHTML=`<tr class="empty-row"><td colspan="12"><div class="spinner" style="margin:0 auto"></div></td></tr>`;
   let q=sb.from('attendance').select('*,employees(name)').order('date',{ascending:false}).limit(500);
   const emp=document.getElementById('f-emp')?.value;
   const from=document.getElementById('f-from')?.value;
   const to=document.getElementById('f-to')?.value;
   const stat=document.getElementById('f-stat')?.value;
   if(emp)q=q.eq('emp_id',emp);if(from)q=q.gte('date',from);if(to)q=q.lte('date',to);if(stat)q=q.eq('status',stat);
-  const {data}=await q;attData=data||[];
+  const type=document.getElementById('f-type')?.value;if(type)q=q.eq('attendance_type',type);
+  const {data,error}=await q;attData=data||[];
+  if(error){document.getElementById('att-tbody').innerHTML=`<tr class="empty-row"><td colspan="12">Could not load: ${esc(error.message)}</td></tr>`;return;}
+  document.getElementById('att-note').textContent=attData.length===500?'Showing the latest 500 records. Choose a shorter period to see the rest.':'';
   const sc={'On Time':'green','Late':'yellow','Early Leave':'orange','Absent':'red'};
   const rows=attData.map(r=>{
     // Extract field visit photo and details from remarks
@@ -632,32 +642,37 @@ async function loadAtt(){
     const fvDetails=r.remarks?.replace(/\[FV_PHOTO:[^\]]+\]/,'').trim()||null;
     const isFV=r.attendance_type==='Field Visit';
     return `<tr>
-    <td>${r.date}</td><td><strong>${r.emp_id}</strong></td><td>${r.employees?.name||'—'}</td>
-    <td>${isFV?`<span class="tag tag-purple">Field Visit</span>`:(r.attendance_type||'—')}</td>
+    <td>${r.date}</td><td><strong>${esc(r.emp_id)}</strong></td><td>${esc(r.employees?.name||'—')}</td>
+    <td>${isFV?`<span class="tag tag-purple">Field Visit</span>`:esc(r.attendance_type||'—')}</td>
     <td>${fmtTime(r.in_time)}</td>
-    <td>${r.out_type||'—'}</td><td>${fmtTime(r.out_time)}</td>
+    <td>${esc(r.out_type||'—')}</td><td>${fmtTime(r.out_time)}</td>
     <td>${r.hours_worked?Number(r.hours_worked).toFixed(2)+'h':'—'}</td>
+    <td style="white-space:nowrap">${r.distance_meters!=null?Number(r.distance_meters).toLocaleString('en-IN')+' m':'—'}</td>
     <td><span class="tag tag-${sc[r.status]||'gray'}">${r.status||'—'}</span></td>
-    <td style="white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis;font-size:.8rem;color:#6b7280" title="${(fvDetails||r.remarks||'').replace(/"/g,'')}">${fvDetails||r.remarks||'—'}</td>
+    <td style="white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis;font-size:.8rem;color:#6b7280" title="${esc(fvDetails||'')}">${esc(fvDetails||'—')}</td>
     <td style="white-space:nowrap">
-      ${fvPhoto?`<button class="btn btn-outline btn-sm" onclick="viewFVPhoto('${fvPhoto}')">📷 Photo</button>`:''}
+      ${fvPhoto?`<button class="btn btn-outline btn-sm" onclick="viewFVPhoto(${arg(fvPhoto)})">Photo</button>`:''}
+      ${r.in_lat!=null&&r.in_long!=null?`<a class="btn btn-outline btn-sm" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${Number(r.in_lat)},${Number(r.in_long)}">Map</a>`:''}
       <button class="btn btn-outline btn-sm" onclick="editAtt('${r.id}')">Edit</button>
-      <button class="btn btn-danger btn-sm" onclick="deleteAtt('${r.id}','${r.date}','${r.emp_id}')">Del</button>
+      <button class="btn btn-danger btn-sm" onclick="deleteAtt('${r.id}','${r.date}',${arg(r.emp_id)})">Del</button>
     </td></tr>`;
   }).join('');
-  document.getElementById('att-tbody').innerHTML=rows||`<tr class="empty-row"><td colspan="11">No records found</td></tr>`;
+  document.getElementById('att-tbody').innerHTML=rows||`<tr class="empty-row"><td colspan="12">No records found</td></tr>`;
 }
 function editAtt(id){
   const r=attData.find(x=>x.id===id);if(!r)return;
-  const toLocal=(ts)=>{if(!ts)return'';const d=new Date(ts);return new Intl.DateTimeFormat('sv-SE',{...IST,hour:'2-digit',minute:'2-digit'}).format(d).replace(' ','T');};
-  showModal(`<div class="modal"><h3>Edit Attendance — ${r.emp_id} / ${r.date}</h3>
+  // India time in the form the date-time box needs: 2026-12-26T09:30
+  const toLocal=ts=>ts?new Date(new Date(ts).getTime()+19800000).toISOString().slice(0,16):'';
+  const opts=cur=>[...new Set([...(window._types||[]),...(cur?[cur]:[])])].map(t=>`<option ${t===cur?'selected':''}>${esc(t)}</option>`).join('');
+  const note=(r.remarks||'').replace(/\s*\[FV_PHOTO:[^\]]+\]/,'');
+  showModal(`<div class="modal"><h3>Edit Attendance — ${esc(r.emp_id)} / ${r.date}</h3>
     <div id="ea-err" class="alert alert-danger" style="display:none"></div>
     <div class="form-row"><label>Punch IN (IST)</label><input type="datetime-local" id="ea-in" value="${toLocal(r.in_time)}"></div>
-    <div class="form-row"><label>IN Type</label><select id="ea-in-type"><option ${r.attendance_type==='At Branch'?'selected':''}>At Branch</option><option ${r.attendance_type==='Field Visit'?'selected':''}>Field Visit</option><option ${r.attendance_type==='Work From Home'?'selected':''}>Work From Home</option></select></div>
+    <div class="form-row"><label>IN Type</label><select id="ea-in-type">${opts(r.attendance_type)}</select></div>
     <div class="form-row"><label>Punch OUT (IST)</label><input type="datetime-local" id="ea-out" value="${toLocal(r.out_time)}"></div>
-    <div class="form-row"><label>OUT Type</label><select id="ea-out-type"><option ${r.out_type==='At Branch'?'selected':''}>At Branch</option><option ${r.out_type==='Field Visit'?'selected':''}>Field Visit</option><option ${r.out_type==='Work From Home'?'selected':''}>Work From Home</option></select></div>
+    <div class="form-row"><label>OUT Type</label><select id="ea-out-type"><option value="">Not punched out</option>${opts(r.out_type)}</select></div>
     <div class="form-row"><label>Status</label><select id="ea-status"><option ${r.status==='On Time'?'selected':''}>On Time</option><option ${r.status==='Late'?'selected':''}>Late</option><option ${r.status==='Early Leave'?'selected':''}>Early Leave</option><option ${r.status==='Absent'?'selected':''}>Absent</option></select></div>
-    <div class="form-row"><label>Remarks</label><textarea id="ea-remarks">${r.remarks||''}</textarea></div>
+    <div class="form-row"><label>Remarks</label><textarea id="ea-remarks">${esc(note)}</textarea></div>
     <div class="modal-actions">
       <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" onclick="saveAtt('${id}')">Save</button>
@@ -670,26 +685,31 @@ async function saveAtt(id){
   const outType=document.getElementById('ea-out-type').value;
   const status=document.getElementById('ea-status').value;
   const remarks=document.getElementById('ea-remarks').value.trim();
-  const toISO=(v)=>v?new Date(v).toISOString():null;
-  const inT=toISO(inV),outT=toISO(outV);
+  const toISO=v=>v?new Date(v.slice(0,16)+':00+05:30').toISOString():null;
+  const inT=toISO(inV),outT=toISO(outV),rec=attData.find(x=>x.id===id);
+  const bad=msg=>{const el=document.getElementById('ea-err');el.textContent=msg;el.style.display='block';};
+  if(!inT){bad('Enter the Punch IN time. To remove this record, use Del in the list.');return;}
+  if(inV.slice(0,10)!==rec.date){bad('Punch IN must be on '+rec.date+'.');return;}
+  if(outT&&new Date(outT)<=new Date(inT)){bad('Punch OUT must be after Punch IN.');return;}
+  const photo=(rec.remarks||'').match(/\[FV_PHOTO:[^\]]+\]/)?.[0]||'';
   const reqH=parseFloat(settings.RequiredHours||7);
   let hours_worked=null;
   if(inT&&outT){const h=(new Date(outT)-new Date(inT))/3600000;hours_worked=parseFloat(Math.min(h,reqH).toFixed(4));}
-  const {error}=await sb.from('attendance').update({in_time:inT,out_time:outT,attendance_type:inType,out_type:outType,status,remarks:remarks||null,hours_worked}).eq('id',id);
+  const {error}=await sb.from('attendance').update({in_time:inT,out_time:outT,attendance_type:inType,out_type:outT?(outType||inType):null,status,remarks:[remarks,photo].filter(Boolean).join(' ')||null,hours_worked}).eq('id',id);
   if(error){document.getElementById('ea-err').textContent=error.message;document.getElementById('ea-err').style.display='block';return;}
   closeModal();toast('Attendance updated!','success');loadAtt();
 }
 async function deleteAtt(id,date,empId){
   if(!confirm(`Delete attendance for ${empId} on ${date}?`))return;
-  await sb.from('attendance').delete().eq('id',id);
+  if(!await saved(sb.from('attendance').delete().eq('id',id)))return;
   toast('Deleted','success');loadAtt();
 }
 function viewFVPhoto(url){
   showModal(`<div class="modal" style="max-width:520px;text-align:center">
     <h3 style="margin-bottom:14px">Field Visit Photo</h3>
-    <img src="${url}" style="max-width:100%;max-height:400px;border-radius:10px;object-fit:contain" alt="Field visit photo">
+    <img src="${esc(url)}" style="max-width:100%;max-height:400px;border-radius:10px;object-fit:contain" alt="Field visit photo">
     <div class="modal-actions" style="justify-content:center;margin-top:14px">
-      <a href="${url}" target="_blank" class="btn btn-outline">Open Full Size</a>
+      <a href="${esc(url)}" target="_blank" rel="noopener" class="btn btn-outline">Open Full Size</a>
       <button class="btn btn-outline" onclick="closeModal()">Close</button>
     </div>
   </div>`);
@@ -707,9 +727,9 @@ async function renderLeaves(){
   setBody(`<div style="text-align:center;padding:40px"><div class="spinner" style="width:28px;height:28px;border-width:2.5px"></div></div>`);
   const {data:leaves}=await sb.from('leaves').select('*,employees(name)').eq('status','Pending').order('created_at',{ascending:false});
   const rows=(leaves||[]).map(l=>`<tr>
-    <td>${fmtDate(l.date)}</td><td><strong>${l.emp_id}</strong></td><td>${l.employees?.name||'—'}</td>
+    <td>${fmtDate(l.date)}</td><td><strong>${esc(l.emp_id)}</strong></td><td>${esc(l.employees?.name||'—')}</td>
     <td><span class="tag tag-blue">${l.leave_type||'—'}</span></td>
-    <td style="max-width:180px">${l.reason||'—'}</td>
+    <td style="max-width:180px">${esc(l.reason||'—')}</td>
     <td><span class="tag tag-yellow">Pending</span></td>
     <td style="white-space:nowrap">
       <button class="btn btn-success btn-sm" onclick="approveLeave('${l.id}')">Approve</button>
@@ -722,7 +742,7 @@ async function renderLeaves(){
       <tbody>${rows||'<tr class="empty-row"><td colspan="7">No pending applications</td></tr>'}</tbody>
     </table></div></div>`);
 }
-async function approveLeave(id){await sb.from('leaves').update({status:'Approved',admin_note:'Approved by admin'}).eq('id',id);toast('Approved','success');renderLeaves();}
+async function approveLeave(id){if(!await saved(sb.from('leaves').update({status:'Approved',admin_note:'Approved by admin'}).eq('id',id)))return;toast('Approved','success');renderLeaves();}
 function rejectLeaveModal(id){
   showModal(`<div class="modal"><h3>Reject Application</h3>
     <div class="form-row"><label>Reason (optional)</label><textarea id="rj-note" rows="3" placeholder="Note to employee…"></textarea></div>
@@ -733,7 +753,7 @@ function rejectLeaveModal(id){
 }
 async function doRejectLeave(id){
   const note=document.getElementById('rj-note').value.trim();
-  await sb.from('leaves').update({status:'Rejected',admin_note:note||'Rejected by admin'}).eq('id',id);
+  if(!await saved(sb.from('leaves').update({status:'Rejected',admin_note:note||'Rejected by admin'}).eq('id',id)))return;
   closeModal();toast('Rejected','success');renderLeaves();
 }
 
@@ -759,17 +779,19 @@ async function loadLeaveReport(){
   ]);
   const sat2=secondSaturday(y,mo);
   const wd=getWorkingDays(y,mo,holidays||[],offSaturdays(settings.OffSaturdays,(atts||[]).some(a=>a.date===sat2&&a.in_time)));
-  const rows=(emps||[]).map(e=>{
+  const offSats=offSaturdays(settings.OffSaturdays,(atts||[]).some(a=>a.date===sat2&&a.in_time));
+  const rows=(emps||[]).filter(e=>!(e.is_admin&&!Number(e.monthly_salary))).map(e=>{
     const ea=(atts||[]).filter(a=>a.emp_id===e.emp_id);
     const el=(leaves||[]).filter(l=>l.emp_id===e.emp_id);
-    const present=ea.filter(a=>a.in_time).length;
+    const days=classifyMonth({y,mo,reqH:7,outTime:'18:30',offSats,holidays,atts:ea,leaves:[],asOf:new Intl.DateTimeFormat('en-CA',IST).format(new Date()),clLeft:0});
+    const present=days.filter(d=>d.kind==='work').length,absent=days.filter(d=>d.kind==='LOP').length;
     const n=t=>el.filter(l=>l.leave_type===t&&l.status==='Approved').length;
     const cl=n('CL'),sl=n('SL'),rh=n('RH'),lop=n('LOP');
-    return `<tr ${lop>0?'style="background:#fff5f5"':''}><td><strong>${e.emp_id}</strong></td><td>${e.name}</td><td>${wd}</td><td>${present}</td><td>${cl}</td><td>${sl}</td><td>${rh}</td><td><span class="tag tag-${lop>0?'red':'gray'}">${lop}</span></td><td>${(holidays||[]).length}</td></tr>`;
+    return `<tr ${lop>0?'style="background:#fff5f5"':''}><td><strong>${esc(e.emp_id)}</strong></td><td>${esc(e.name)}</td><td>${wd}</td><td>${present}</td><td>${absent}</td><td>${cl}</td><td>${sl}</td><td>${rh}</td><td><span class="tag tag-${lop>0?'red':'gray'}">${lop}</span></td><td>${(holidays||[]).filter(h=>h.holiday_type!=='restricted').length}</td></tr>`;
   }).join('');
   document.getElementById('lr-content').innerHTML=`<table>
-    <thead><tr><th>Emp ID</th><th>Name</th><th>Working Days</th><th>Present</th><th>CL</th><th>SL</th><th>RH</th><th>LOP</th><th>Holidays</th></tr></thead>
-    <tbody>${rows||'<tr class="empty-row"><td colspan="9">No employees</td></tr>'}</tbody>
+    <thead><tr><th>Emp ID</th><th>Name</th><th>Working Days</th><th>Present</th><th>Absent</th><th>CL</th><th>SL</th><th>RH</th><th>LOP</th><th>Holidays</th></tr></thead>
+    <tbody>${rows||'<tr class="empty-row"><td colspan="10">No employees</td></tr>'}</tbody>
   </table>`;
 }
 
@@ -890,7 +912,7 @@ async function calcSalary(){
     const pctColor=pct>=95?'#059669':pct>=75?'#d97706':'#dc2626';
     return `<tr>
     <td><strong>${r.emp.emp_id}</strong></td>
-    <td>${r.emp.name}</td>
+    <td>${esc(r.emp.name)}</td>
     <td>₹${Number(r.emp.monthly_salary).toLocaleString('en-IN')}</td>
     <td style="text-align:center">${r.wd}</td>
     <td style="text-align:center">${r.present}</td>
@@ -911,7 +933,7 @@ async function calcSalary(){
     </td>
     <td style="color:#6b7280;font-size:.82rem;text-align:center">${isDaily?`${r.wd-r.lop} days`:r.totalPaidH.toFixed(1)+'h'}</td>
     <td><strong>₹${Number(r.salAmt).toLocaleString('en-IN')}</strong></td>
-    <td><button class="btn btn-outline btn-sm" onclick="showSlip('${r.emp.emp_id}','${m}')">Slip</button></td>
+    <td><button class="btn btn-outline btn-sm" onclick="showSlip(${arg(r.emp.emp_id)},'${m}')">Slip</button></td>
   </tr>`;}).join('');
   document.getElementById('sal-results').innerHTML=`
     ${problems.length?`<div class="alert alert-danger" style="margin-bottom:12px"><strong>Not everything was saved.</strong><div id="sal-problems" style="white-space:pre-line"></div></div>`:''}
@@ -953,13 +975,13 @@ async function viewAllSlips(){
   const {data:slips}=await sb.from('salary').select('*,employees(name,designation)').eq('month',m).order('emp_id');
   if(!slips||!slips.length){toast('No salary records. Calculate first.','error');return;}
   const rows=slips.map(s=>`<tr>
-    <td><strong>${s.emp_id}</strong></td><td>${s.employees?.name||'—'}</td>
+    <td><strong>${s.emp_id}</strong></td><td>${esc(s.employees?.name||'—')}</td>
     <td>₹${Number(s.monthly_salary).toLocaleString('en-IN')}</td>
     <td>${s.attended_days||0}</td><td>${s.cl_used||0}</td>
     <td><span class="tag tag-${(s.lop_days||0)>0?'red':'gray'}">${s.lop_days||0}</span></td>
     <td>${Number(s.total_paid_hours||0).toFixed(1)}h</td>
     <td><strong>₹${Number(s.salary_amount).toLocaleString('en-IN')}</strong></td>
-    <td><button class="btn btn-primary btn-sm" onclick="closeModal();showSlip('${s.emp_id}','${m}')">Slip</button></td>
+    <td><button class="btn btn-primary btn-sm" onclick="closeModal();showSlip(${arg(s.emp_id)},'${m}')">Slip</button></td>
   </tr>`).join('');
   const total=slips.reduce((s,r)=>s+Number(r.salary_amount||0),0);
   showModal(`<div class="modal" style="max-width:750px">
@@ -1004,7 +1026,7 @@ async function showSlip(empId,month){
     return `<tr style="background:${bgs[d.kind]}">
       <td style="${td}white-space:nowrap">${d.ds}</td>
       <td style="${td}">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.dow]}</td>
-      <td style="${td}">${d.label}</td>
+      <td style="${td}">${esc(d.label)}</td>
       <td style="${td}white-space:nowrap">${a?.in_time?fmtTime(a.in_time):'—'}</td>
       <td style="${td}white-space:nowrap">${a?.out_time?fmtTime(a.out_time):noOut?'Auto ('+offOut+')':'—'}</td>
       <td style="${td}text-align:center">${d.hrs>0?d.hrs.toFixed(1):'—'}</td>
@@ -1014,13 +1036,13 @@ async function showSlip(empId,month){
   const appName=settings.AppName||'';
   const slipHTML=`<div style="font-family:Arial,Helvetica,sans-serif;color:#111;font-size:7.5pt;padding:2mm;width:100%;box-sizing:border-box">
     <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1.5pt solid #111;padding-bottom:3pt;margin-bottom:4pt">
-      <div>${company?`<div style="font-size:13pt;font-weight:900;color:#e05c3a;line-height:1">${company}</div>`:''}${appName?`<div style="font-size:7pt;color:#777;margin-top:1pt">${appName}</div>`:''}</div>
+      <div>${company?`<div style="font-size:13pt;font-weight:900;color:#e05c3a;line-height:1">${esc(company)}</div>`:''}${appName?`<div style="font-size:7pt;color:#777;margin-top:1pt">${esc(appName)}</div>`:''}</div>
       <div style="text-align:right"><div style="font-size:9pt;font-weight:700">SALARY SLIP — ${mn.toUpperCase()}</div><div style="font-size:6.5pt;color:#777">Generated: ${new Date().toLocaleDateString('en-IN')}</div></div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:2pt 8pt;margin-bottom:4pt;padding:3pt 5pt;background:#f8f8f8;border:0.5pt solid #ddd;border-radius:3pt">
       <div><div style="font-size:5.5pt;color:#888;text-transform:uppercase">Employee ID</div><div style="font-weight:700;font-size:7.5pt">${emp.emp_id}</div></div>
-      <div><div style="font-size:5.5pt;color:#888;text-transform:uppercase">Name</div><div style="font-weight:700;font-size:7.5pt">${emp.name}</div></div>
-      <div><div style="font-size:5.5pt;color:#888;text-transform:uppercase">Designation</div><div style="font-size:7.5pt">${emp.designation||'—'}</div></div>
+      <div><div style="font-size:5.5pt;color:#888;text-transform:uppercase">Name</div><div style="font-weight:700;font-size:7.5pt">${esc(emp.name)}</div></div>
+      <div><div style="font-size:5.5pt;color:#888;text-transform:uppercase">Designation</div><div style="font-size:7.5pt">${esc(emp.designation||'—')}</div></div>
       <div><div style="font-size:5.5pt;color:#888;text-transform:uppercase">Basic Salary</div><div style="font-weight:700;font-size:7.5pt">₹${Number(sal.monthly_salary).toLocaleString('en-IN')}</div></div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:2pt 4pt;margin-bottom:4pt;padding:3pt 5pt;background:#fff7f0;border:0.5pt solid #f0c090;border-radius:3pt">
@@ -1050,12 +1072,12 @@ async function showSlip(empId,month){
       }</div>
       <div style="font-size:10pt;font-weight:900;color:#e05c3a">NET: ₹${Number(sal.salary_amount).toLocaleString('en-IN')}</div>
     </div>
-    <div style="margin-top:2pt;font-size:5.5pt;color:#aaa;text-align:center">Computer-generated payslip for ${emp.name} (${emp.emp_id}) — ${mn} | ${company}</div>
+    <div style="margin-top:2pt;font-size:5.5pt;color:#aaa;text-align:center">Computer-generated payslip for ${esc(emp.name)} (${emp.emp_id}) — ${mn} | ${esc(company)}</div>
   </div>`;
   window._currentSlipHTML=slipHTML;
   showModal(`<div class="modal" style="max-width:720px">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
-      <h3 style="margin:0">Salary Slip — ${emp.name}</h3>
+      <h3 style="margin:0">Salary Slip — ${esc(emp.name)}</h3>
       <div style="display:flex;gap:8px">
         <button class="btn btn-primary btn-sm" onclick="printSlip()">Print / PDF</button>
         <button class="btn btn-outline btn-sm" onclick="closeModal()">Close</button>
@@ -1066,15 +1088,22 @@ async function showSlip(empId,month){
 }
 
 // ── HOLIDAYS ─────────────────────────────────────────────────
-async function renderHolidays(){
+let holYear=null; // null = the current year, so on 1 January the list moves to the new year by itself
+async function renderHolidays(year){
+  if(year)holYear=+year;
+  const thisYear=+monthIST().slice(0,4),shown=holYear||thisYear;
   setBody(`<div style="text-align:center;padding:40px"><div class="spinner" style="width:28px;height:28px;border-width:2.5px"></div></div>`);
-  const {data:hols}=await sb.from('holidays').select('*').order('date');
+  const {data:all,error}=await sb.from('holidays').select('*').order('date');
+  if(error){setBody(`<div class="alert alert-danger">Could not load holidays: ${esc(error.message)}</div>`);return;}
+  const years=[...new Set([thisYear,thisYear+1,shown,...all.map(h=>+h.date.slice(0,4))])].sort();
+  const hols=all.filter(h=>+h.date.slice(0,4)===shown);
+  window._hols=all;
   const rows=(hols||[]).map(h=>`<tr>
     <td>${h.date}</td>
     <td>${new Date(h.date+'T00:00:00').toLocaleString('en-IN',{weekday:'long'})}</td>
-    <td>${h.name}</td>
+    <td>${esc(h.name)}</td>
     <td><span class="tag tag-${h.holiday_type==='restricted'?'yellow':'green'}" style="font-size:.72rem">${h.holiday_type==='restricted'?'Restricted':'General'}</span></td>
-    <td><button class="btn btn-danger btn-sm" onclick="deleteHoliday('${h.id}','${h.name}')">Delete</button></td>
+    <td><button class="btn btn-danger btn-sm" onclick="deleteHoliday('${h.id}')">Delete</button></td>
   </tr>`).join('');
 
   setBody(`
@@ -1123,12 +1152,19 @@ async function renderHolidays(){
 
   <div class="card">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-      <div class="card-title" style="margin-bottom:0">Holiday List (${(hols||[]).length} holidays)</div>
-      ${(hols||[]).length>0?`<button class="btn btn-outline btn-sm" onclick="exportHolidaysCSV()">Export CSV</button>`:''}
+      <div>
+        <div class="card-title" style="margin-bottom:4px">Holiday list ${shown}</div>
+        <div style="font-size:.84rem;color:#6b7280">${hols.filter(h=>h.holiday_type!=='restricted').length} general, ${hols.filter(h=>h.holiday_type==='restricted').length} restricted</div>
+      </div>
+      <div class="fg" style="flex-direction:row;align-items:center;gap:8px">
+        <label for="h-year">Year</label>
+        <select id="h-year" onchange="renderHolidays(this.value)">${years.map(y=>`<option value="${y}" ${y===shown?'selected':''}>${y}</option>`).join('')}</select>
+        ${hols.length?'<button class="btn btn-outline btn-sm" onclick="exportHolidaysCSV()">Export CSV</button>':''}
+      </div>
     </div>
     <div class="tbl-wrap"><table>
       <thead><tr><th>Date</th><th>Day</th><th>Name</th><th>Type</th><th>Action</th></tr></thead>
-      <tbody>${rows||'<tr class="empty-row"><td colspan="5">No holidays added yet</td></tr>'}</tbody>
+      <tbody>${rows||'<tr class="empty-row"><td colspan="5">No holidays added for ${shown}</td></tr>'}</tbody>
     </table></div>
   </div>`);
 }
@@ -1140,11 +1176,12 @@ async function addHoliday(){
   if(!date||!name){toast('Enter date and name','error');return;}
   const {error}=await sb.from('holidays').insert({date,name,holiday_type:htype});
   if(error){toast(error.message,'error');return;}
-  toast((htype==='restricted'?'Restricted':'General')+' holiday added','success');renderHolidays();
+  toast((htype==='restricted'?'Restricted':'General')+' holiday added','success');renderHolidays(date.slice(0,4));
 }
-async function deleteHoliday(id,name){
-  if(!confirm(`Delete "${name}"?`))return;
-  await sb.from('holidays').delete().eq('id',id);
+async function deleteHoliday(id){
+  const h=window._hols.find(x=>x.id===id);
+  if(!confirm(`Delete "${h.name}" on ${h.date}?`))return;
+  if(!await saved(sb.from('holidays').delete().eq('id',id)))return;
   toast('Deleted','success');renderHolidays();
 }
 
@@ -1202,19 +1239,16 @@ async function uploadHolidayFile(input){
   if(!recs.size){st('No holidays found. Use the columns Date, Holiday Name, Type.'+skipMsg,false);return;}
   const {error}=await sb.from('holidays').upsert([...recs.values()],{onConflict:'date'});
   if(error){st('Not saved: '+error.message,false);return;}
-  await renderHolidays();
+  await renderHolidays([...recs.keys()].sort()[0].slice(0,4)); // show the year just uploaded
   st(`${recs.size} holidays saved.${skipMsg}`,!skipped.length);
 }
 
 function exportHolidaysCSV(){
-  sb.from('holidays').select('*').order('date').then(({data})=>{
-    if(!data||!data.length){toast('No holidays to export','error');return;}
-    const csv=['Date,Holiday Name,Type,Day',...data.map(h=>`${h.date},"${h.name.replace(/"/g,'""')}",${h.holiday_type==='restricted'?'Restricted':'General'},${new Date(h.date+'T00:00:00').toLocaleString('en-IN',{weekday:'long'})}`)].join('\n');
-    const a=document.createElement('a');
-    a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
-    a.download=`holidays_${new Date().getFullYear()}.csv`;
-    a.click();
-  });
+  const y=document.getElementById('h-year').value;
+  const csv=['Date,Holiday Name,Type,Day',...window._hols.filter(h=>h.date.startsWith(y)).map(h=>`${h.date},"${h.name.replace(/"/g,'""')}",${h.holiday_type==='restricted'?'Restricted':'General'},${new Date(h.date+'T00:00:00').toLocaleString('en-IN',{weekday:'long'})}`)].join('\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
+  a.download=`holidays_${y}.csv`;a.click();
 }
 
 // ── PUNCH TYPES ──────────────────────────────────────────────
@@ -1222,13 +1256,13 @@ async function renderPunchTypes(){
   setBody(`<div style="text-align:center;padding:40px"><div class="spinner" style="width:28px;height:28px;border-width:2.5px"></div></div>`);
   const {data:types}=await sb.from('punch_types').select('*').order('sort_order');
   const rows=(types||[]).map((t,i)=>`<tr>
-    <td><strong>${t.name}</strong></td>
+    <td><strong>${esc(t.name)}</strong></td>
     <td><span class="tag tag-${t.active?'green':'gray'}">${t.active?'Active':'Inactive'}</span></td>
     <td style="white-space:nowrap">
       <button class="btn btn-outline btn-sm" onclick="movePT('${t.id}',${t.sort_order},-1,${i===0})" ${i===0?'disabled':''}>Up</button>
       <button class="btn btn-outline btn-sm" onclick="movePT('${t.id}',${t.sort_order},1,${i===(types.length-1)})" ${i===(types.length-1)?'disabled':''}>Down</button>
       <button class="btn btn-${t.active?'warning':'success'} btn-sm" onclick="togglePT('${t.id}',${t.active})">${t.active?'Disable':'Enable'}</button>
-      <button class="btn btn-danger btn-sm" onclick="deletePT('${t.id}','${t.name}')">Delete</button>
+      <button class="btn btn-danger btn-sm" onclick="deletePT('${t.id}',${arg(t.name)})">Delete</button>
     </td></tr>`).join('');
   setBody(`<div class="card"><div class="card-title">Add Punch Type</div>
     <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
@@ -1251,10 +1285,10 @@ async function addPT(){
   if(error){toast(error.message,'error');return;}
   toast(`"${name}" added`,'success');renderPunchTypes();
 }
-async function togglePT(id,cur){await sb.from('punch_types').update({active:!cur}).eq('id',id);toast(cur?'Disabled':'Enabled','success');renderPunchTypes();}
+async function togglePT(id,cur){if(!await saved(sb.from('punch_types').update({active:!cur}).eq('id',id)))return;toast(cur?'Disabled':'Enabled','success');renderPunchTypes();}
 async function deletePT(id,name){
   if(!confirm(`Delete "${name}"?`))return;
-  await sb.from('punch_types').delete().eq('id',id);
+  if(!await saved(sb.from('punch_types').delete().eq('id',id)))return;
   toast('Deleted','success');renderPunchTypes();
 }
 async function movePT(id,cur,dir){
@@ -1274,9 +1308,9 @@ async function renderSettings(){
   <div class="card" style="max-width:560px">
     <div class="card-title">Company Branding</div>
     <div class="form-row"><label>Company Name (shown on all login pages)</label><input id="s-company" value="${(s.CompanyName||'Work Sync').replace(/&/g,'&amp;').replace(/"/g,'&quot;')}"></div>
-    <div class="form-row"><label>App Name (shown below company name)</label><input id="s-appname" value="${s.AppName||''}" placeholder="e.g. HR Portal, Work Sync"></div>
+    <div class="form-row"><label>App Name (shown below company name)</label><input id="s-appname" value="${esc(s.AppName||'')}" placeholder="e.g. HR Portal, Work Sync"></div>
     <div class="form-row"><label>Company Logo URL (full public URL)</label>
-      <input id="s-logo" value="${s.LogoUrl||''}" placeholder="https://... or leave blank for text">
+      <input id="s-logo" value="${esc(s.LogoUrl||'')}" placeholder="https://... or leave blank for text">
       <div style="font-size:.78rem;color:var(--text-3);margin-top:6px">Upload to Supabase Storage (assets bucket) or GitHub raw URL. Leave blank to show text instead.</div>
       ${s.LogoUrl?`<div style="margin-top:8px;padding:8px;background:var(--surface-2);border-radius:8px;text-align:center"><img src="${s.LogoUrl}" style="height:40px;object-fit:contain" alt="Logo preview" onerror="this.parentNode.innerHTML='<span style=color:#c00>Logo URL not loading</span>'"><div style="font-size:.72rem;color:var(--text-3);margin-top:4px">Current logo</div></div>`:''}
     </div>
@@ -1310,7 +1344,7 @@ async function renderSettings(){
         When an employee is within this radius and chooses <strong>Field Visit</strong>, they can punch in directly.
         No customer name, place or photo is asked. Everywhere else, Field Visit still needs all three.
       </div>
-      <div class="form-row"><label>Second office name</label><input id="s-b2-name" value="${s.Branch2Name||'Second Office'}" placeholder="e.g. MG Road Office, Whitefield Branch"></div>
+      <div class="form-row"><label>Second office name</label><input id="s-b2-name" value="${esc(s.Branch2Name||'Second Office')}" placeholder="e.g. MG Road Office, Whitefield Branch"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
         <div class="form-row"><label>Latitude</label><input type="number" step="any" id="s-b2-lat" value="${s.Branch2Lat||''}" placeholder="12.9352"></div>
         <div class="form-row"><label>Longitude</label><input type="number" step="any" id="s-b2-lng" value="${s.Branch2Long||''}" placeholder="77.6245"></div>
