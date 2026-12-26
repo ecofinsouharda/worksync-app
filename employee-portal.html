@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#ff7e5f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Work Sync">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff7e5f'/%3E%3Cpath d='M9 17l5 5 9-12' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Work Sync — Employee Portal</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js" onerror="alert('config.js is missing. Upload it to GitHub next to this page.')"></script>
+<style>
+  :root{
+    --g1:#ff7e5f;--g2:#feb47b;
+    --grad:linear-gradient(135deg,#ff7e5f,#feb47b);
+    --success:#16a34a;--success-bg:#f0fdf4;
+    --warning:#d97706;--warning-bg:#fffbeb;
+    --danger:#dc2626;--danger-bg:#fef2f2;
+    --surface:#fff;--surface-2:#fafaf9;--border:#e5e7eb;
+    --text:#1c1917;--text-2:#57534e;--text-3:#a8a29e;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+  html,body{min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;color:var(--text);background:var(--surface-2);}
+
+  /* ── LOGIN PAGE ── */
+  #login-page{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:linear-gradient(160deg,#fff5f2 0%,#fff9f5 50%,#f0fdf4 100%);}
+  .login-card{background:var(--surface);border-radius:24px;padding:36px 28px;width:100%;max-width:360px;box-shadow:0 8px 40px rgba(255,126,95,.12);}
+  .login-logo{text-align:center;margin-bottom:20px;}
+  .login-logo img{height:52px;object-fit:contain;}
+  .login-company{font-size:1.5rem;font-weight:800;background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;text-align:center;}
+  .login-appname{font-size:.8rem;color:var(--text-3);text-align:center;margin-top:2px;margin-bottom:24px;}
+  .fgroup{margin-bottom:16px;}
+  .fgroup label{display:block;font-size:.8rem;font-weight:600;color:var(--text-2);margin-bottom:6px;}
+  .fgroup input{width:100%;padding:12px 14px;border:1.5px solid var(--border);border-radius:11px;font-size:.95rem;font-family:inherit;outline:none;transition:border-color .15s;background:var(--surface);color:var(--text);}
+  .fgroup input:focus{border-color:var(--g1);}
+  .pw-wrap{position:relative;}
+  .pw-wrap input{padding-right:44px;}
+  .pw-eye{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:#78716c;display:flex;align-items:center;padding:6px;border-radius:6px;}
+  .pw-eye:hover{color:#1c1917;background:rgba(0,0,0,.06);}
+  .alert{padding:11px 14px;border-radius:10px;font-size:.85rem;margin-bottom:14px;line-height:1.5;}
+  .alert-danger{background:var(--danger-bg);color:var(--danger);border:1px solid #fecaca;}
+  .alert-success{background:var(--success-bg);color:var(--success);border:1px solid #bbf7d0;}
+  .alert-warning{background:var(--warning-bg);color:var(--warning);border:1px solid #fde68a;}
+  .btn-login{width:100%;padding:14px;border-radius:12px;border:none;background:var(--grad);color:#fff;font-size:1rem;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(255,126,95,.3);transition:all .15s;letter-spacing:.02em;}
+  .btn-login:hover:not(:disabled){box-shadow:0 6px 20px rgba(255,126,95,.4);transform:translateY(-1px);}
+  .btn-login:disabled{opacity:.5;cursor:not-allowed;}
+
+  /* ── APP SHELL — native-app-like ── */
+  #app{display:none;min-height:100vh;flex-direction:column;background:var(--surface-2);}
+
+  /* TOP NAV BAR */
+  .top-bar{background:var(--surface);border-bottom:1px solid var(--border);padding:0 20px;display:flex;align-items:center;justify-content:space-between;height:56px;position:sticky;top:0;z-index:20;}
+  .top-bar-left{display:flex;align-items:center;gap:10px;}
+  .top-bar-avatar{width:32px;height:32px;border-radius:50%;background:var(--grad);display:flex;align-items:center;justify-content:center;font-size:.85rem;font-weight:700;color:#fff;overflow:hidden;flex-shrink:0;}
+  .top-bar-avatar img{width:100%;height:100%;object-fit:cover;}
+  .top-bar-name{font-size:.9rem;font-weight:700;}
+  .top-bar-id{font-size:.75rem;color:var(--text-3);}
+  .top-bar-logo{font-size:1rem;font-weight:800;background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+  .top-bar-logo img{height:28px;object-fit:contain;}
+  .btn-icon{background:none;border:none;cursor:pointer;padding:6px;border-radius:8px;color:var(--text-2);display:flex;align-items:center;justify-content:center;}
+  .btn-icon:hover{background:var(--surface-2);}
+
+  /* PAGE CONTENT */
+  .page-content{flex:1;padding:20px 16px 100px;max-width:520px;margin:0 auto;width:100%;}
+
+  /* SECTION HEADER */
+  .section-head{font-size:1.1rem;font-weight:700;margin-bottom:16px;color:var(--text);}
+
+  /* STAT CARDS */
+  .stat-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px;}
+  .stat-c{background:var(--surface);border-radius:var(--radius);border:1px solid var(--border);padding:16px 14px;}
+  .stat-n{font-size:1.8rem;font-weight:800;background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+  .stat-l{font-size:.75rem;color:var(--text-3);margin-top:4px;font-weight:500;}
+
+  /* CARDS */
+  .card{background:var(--surface);border-radius:var(--radius);border:1px solid var(--border);padding:16px;margin-bottom:12px;}
+  .card-title{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:12px;}
+
+  /* HIGHLIGHT CARD (today's punch) */
+  .today-card{background:var(--grad);border-radius:var(--radius);padding:16px;margin-bottom:12px;color:#fff;}
+  .today-card .label{font-size:.75rem;font-weight:600;opacity:.8;text-transform:uppercase;letter-spacing:.05em;}
+  .today-card .value{font-size:1.3rem;font-weight:800;margin-top:4px;}
+  .today-card .sub{font-size:.82rem;opacity:.85;margin-top:2px;}
+
+  /* TABLE */
+  .tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+  table{width:100%;border-collapse:collapse;font-size:.84rem;}
+  th{background:var(--surface-2);padding:9px 12px;text-align:left;font-size:.7rem;font-weight:700;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;}
+  td{padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:middle;}
+  tr:last-child td{border-bottom:none;}
+  .tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:.72rem;font-weight:600;}
+  .tag-green{background:var(--success-bg);color:var(--success);}
+  .tag-yellow{background:var(--warning-bg);color:var(--warning);}
+  .tag-orange{background:#fff7ed;color:#c2410c;}
+  .tag-red{background:var(--danger-bg);color:var(--danger);}
+  .tag-blue{background:#eff6ff;color:#1d4ed8;}
+  .tag-gray{background:var(--surface-2);color:var(--text-3);}
+  .empty-row td{text-align:center;color:var(--text-3);padding:32px;}
+
+  /* FORM */
+  .form-row{margin-bottom:14px;}
+  .form-row label{display:block;font-size:.8rem;font-weight:600;color:var(--text-2);margin-bottom:6px;}
+  .form-row input,.form-row select,.form-row textarea{width:100%;padding:11px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:.9rem;font-family:inherit;outline:none;background:var(--surface);color:var(--text);transition:border-color .15s;}
+  .form-row input:focus,.form-row select:focus,.form-row textarea:focus{border-color:var(--g1);}
+  .form-row textarea{resize:vertical;min-height:70px;}
+
+  /* BUTTONS */
+  .btn-grad{background:var(--grad);color:#fff;border:none;border-radius:12px;padding:13px 20px;font-size:.9rem;font-weight:700;cursor:pointer;width:100%;box-shadow:0 4px 12px rgba(255,126,95,.25);transition:all .15s;}
+  .btn-grad:hover:not(:disabled){box-shadow:0 6px 18px rgba(255,126,95,.35);transform:translateY(-1px);}
+  .btn-grad:disabled{opacity:.5;cursor:not-allowed;}
+  .btn-outline{background:var(--surface);color:var(--text);border:1.5px solid var(--border);border-radius:12px;padding:12px 20px;font-size:.9rem;font-weight:600;cursor:pointer;transition:all .15s;width:100%;}
+  .btn-outline:hover{background:var(--surface-2);}
+  .btn-row{display:flex;gap:10px;}
+  .btn-row .btn-outline,.btn-row .btn-grad{flex:1;}
+
+  /* SPINNER */
+  .spinner{width:24px;height:24px;border:2.5px solid var(--border);border-top-color:var(--g1);border-radius:50%;animation:spin .7s linear infinite;display:inline-block;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  /* BOTTOM NAV — app-like */
+  .bottom-nav{position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--border);display:flex;z-index:20;padding-bottom:env(safe-area-inset-bottom);}
+  .bn-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 4px 8px;border:none;background:none;cursor:pointer;color:var(--text-3);font-size:.68rem;font-weight:600;gap:4px;transition:color .15s;-webkit-tap-highlight-color:transparent;}
+  .bn-item.active{color:var(--g1);}
+  .bn-item svg{width:22px;height:22px;}
+  .bn-item.active svg{stroke:url(#nav-grad);}
+
+  /* TOAST */
+  #toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%) translateY(16px);background:#1c1917;color:#fff;padding:12px 22px;border-radius:12px;font-size:.875rem;font-weight:500;z-index:9999;opacity:0;pointer-events:none;transition:all .25s;white-space:nowrap;max-width:90vw;}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+  #toast.success{background:#14532d;}
+  #toast.error{background:#7f1d1d;}
+  #toast.warning{background:#92400e;}
+
+  /* PW WRAP in forms */
+  .pw-wrap-form{position:relative;}
+  .pw-wrap-form input{padding-right:44px;}
+  .pw-wrap-form .pw-eye{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:#78716c;display:flex;align-items:center;padding:6px;border-radius:6px;}
+
+  /* HOLIDAY CALENDAR */
+  .page-content.wide{max-width:980px;}
+  .cal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;}
+  .cal-title{font-size:1.15rem;font-weight:800;}
+  .cal-nav{width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:#fff;font-size:1.2rem;line-height:1;cursor:pointer;color:var(--text-2);}
+  .cal-back{border:none;background:none;color:#c2410c;font:inherit;font-size:.9rem;font-weight:600;cursor:pointer;padding:8px 0;margin-bottom:6px;}
+  .cal-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.8rem;color:var(--text-2);margin-bottom:14px;}
+  .cal-legend span{display:flex;align-items:center;gap:6px;}
+  .cal-legend i{width:14px;height:14px;border-radius:50%;display:inline-block;}
+  .cal-year{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+  @media(min-width:640px){.cal-year{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;}}
+  @media(min-width:900px){.cal-year{grid-template-columns:repeat(4,minmax(0,1fr));}}
+  .cal-mini{font:inherit;color:inherit;text-align:left;background:#fff;border:1px solid var(--border);border-radius:14px;padding:10px 8px;cursor:pointer;display:flex;flex-direction:column;}
+  .cal-mini:hover,.cal-mini:focus-visible{border-color:var(--g1);outline:none;}
+  .cal-mini.now{border-color:var(--g1);}
+  .cal-mini h4{font-size:.88rem;font-weight:700;margin:0 0 6px 4px;}
+  .cal-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));justify-items:center;width:100%;}
+  .cal-g b{font-size:.62rem;font-weight:600;color:#78716c;padding:2px 0;}
+  .cal-d{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.7rem;font-variant-numeric:tabular-nums;margin:1px 0;}
+  .cal-d.sun{color:#dc2626;}
+  .cal-d.gen,.cal-legend .gen{background:#15803d;color:#fff;font-weight:700;}
+  .cal-d.res,.cal-legend .res{background:#facc15;color:#422006;font-weight:700;}
+  .cal-d.today,.cal-legend .today{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--g1);font-weight:800;}
+  .cal-names{margin-top:6px;font-size:.7rem;line-height:1.45;color:var(--text-2);padding-left:4px;}
+  .cal-names div{overflow-wrap:anywhere;}
+  .cal-big{background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px 8px;}
+  .cal-big .cal-g b{font-size:.78rem;padding-bottom:8px;}
+  .cal-cell{display:flex;flex-direction:column;align-items:center;min-height:66px;width:100%;}
+  .cal-cell .cal-d{width:38px;height:38px;font-size:.95rem;}
+  .cal-cell small{font-size:.66rem;line-height:1.2;text-align:center;color:var(--text-2);margin-top:3px;overflow-wrap:anywhere;padding:0 1px;}
+@media print{
+  body>*:not(#ep-print-window){display:none!important;}
+  #ep-print-window{display:block!important;position:fixed!important;inset:0!important;background:#fff!important;z-index:99999!important;padding:20px!important;overflow:auto!important;}
+  @page{size:A4 portrait;margin:10mm;}
+  #ep-print-window *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}
+}
+</style>
+</head>
+<body>
+
+<!-- SVG DEFS for gradient icons -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="nav-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff7e5f"/>
+      <stop offset="100%" stop-color="#feb47b"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<!-- LOGIN -->
+<div id="login-page" style="display:flex">
+  <div class="login-card">
+    <div class="login-logo" id="login-logo-wrap"></div>
+    <div class="login-company" id="login-company-name">Work Sync</div>
+    <div class="login-appname" id="login-app-name">Employee Portal</div>
+    <div id="login-err" class="alert alert-danger" style="display:none"></div>
+    <div class="fgroup"><label>Username / Employee ID</label>
+      <input id="l-user" type="text" placeholder="e.g. john.doe or EFCS02" autocomplete="username" onkeydown="if(event.key==='Enter')doLogin()">
+    </div>
+    <div class="fgroup"><label>Password</label>
+      <div class="pw-wrap">
+        <input id="l-pass" type="password" placeholder="Your password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
+        <button class="pw-eye" onclick="togglePw('l-pass',this)" type="button" aria-label="Show password">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+    </div>
+    <button class="btn-login" id="login-btn" onclick="doLogin()">Sign In</button>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app">
+  <!-- TOP BAR -->
+  <div class="top-bar">
+    <div class="top-bar-left">
+      <div class="top-bar-avatar" id="tb-avatar">?</div>
+      <div><div class="top-bar-name" id="tb-name">—</div><div class="top-bar-id" id="tb-id">—</div></div>
+    </div>
+    <div id="tb-logo-wrap"><span class="top-bar-logo">Work Sync</span></div>
+    <button class="btn-icon" onclick="doLogout()" title="Sign out">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+    </button>
+  </div>
+
+  <!-- PAGE CONTENT -->
+  <div class="page-content" id="page-content">
+    <div style="text-align:center;padding:60px"><div class="spinner" style="width:32px;height:32px;border-width:3px"></div></div>
+  </div>
+
+  <!-- BOTTOM NAV -->
+  <nav class="bottom-nav">
+    <button class="bn-item active" onclick="go('dashboard')" id="n-dashboard">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+      Dashboard
+    </button>
+    <button class="bn-item" onclick="go('attendance')" id="n-attendance">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      Attendance
+    </button>
+    <button class="bn-item" onclick="go('leaves')" id="n-leaves">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      Leaves
+    </button>
+    <button class="bn-item" onclick="go('payslips')" id="n-payslips">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+      Payslip
+    </button>
+    <button class="bn-item" onclick="go('holidays')" id="n-holidays">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      <span style="font-size:.7rem;margin-top:2px">Holidays</span>
+    </button>
+    <button class="bn-item" onclick="go('password')" id="n-password">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      Password
+    </button>
+  </nav>
+</div>
+
+<div id="toast"></div>
+<div id="ep-print-window" style="display:none"></div>
+
+<script>
+const STORAGE_URL=WS_URL+'/storage/v1/object/public';
+let sb=wsClient(); // after login this carries the employee's session
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+const IST={timeZone:'Asia/Kolkata'};
+let empData=null,settings={},sessionToken=null;
+
+function fmtTime(ts){if(!ts)return'—';return new Intl.DateTimeFormat('en-IN',{...IST,hour:'2-digit',minute:'2-digit',hour12:true}).format(new Date(ts));}
+function fmtDate(d){if(!d)return'—';return new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',year:'numeric'}).format(new Date(d+'T00:00:00'));}
+function toast(msg,type='',dur=3500){const el=document.getElementById('toast');el.textContent=msg;el.className='show '+(type||'');clearTimeout(el._t);el._t=setTimeout(()=>el.className='',dur);}
+function togglePw(id, btn) {
+  const inp = document.getElementById(id);
+  const isNowVisible = inp.type === 'password'; // about to become visible
+  inp.type = isNowVisible ? 'text' : 'password';
+  // Show slash-eye when password is visible (click to hide)
+  // Show open-eye when password is hidden (click to show)
+  btn.innerHTML = isNowVisible
+    ? `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`
+    : `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+}
+function setPage(html){document.getElementById('page-content').innerHTML=html;}
+
+// BRANDING — applies to login + top bar
+function applyBranding(){
+  const company=settings.CompanyName||'Work Sync';
+  const appName=settings.AppName||'Work Sync';
+  const logo=settings.LogoUrl||'';
+  document.title=`${company} — Portal`;
+
+  // Login page
+  const llw=document.getElementById('login-logo-wrap');
+  if(llw) {
+    if(logo) {
+      llw.innerHTML = `<img src="${logo}" style="height:52px;object-fit:contain;display:block;margin:0 auto;margin-bottom:8px" alt="${company}" onerror="this.style.display='none'">`;
+    } else {
+      llw.innerHTML = ''; // No logo — company name shown in text below
+    }
+  }
+  const lcn=document.getElementById('login-company-name');if(lcn)lcn.textContent=company;
+  const lan=document.getElementById('login-app-name');
+  if(lan) lan.textContent = (appName && appName !== company) ? appName + ' — Employee Portal' : 'Employee Portal';
+
+  // Top bar logo
+  const tlw=document.getElementById('tb-logo-wrap');
+  if(tlw){
+    if(logo) tlw.innerHTML=`<img src="${logo}" style="height:28px;object-fit:contain" alt="${company}">`;
+    else tlw.innerHTML=`<span class="top-bar-logo">${company}</span>`;
+  }
+}
+
+// AUTH
+async function doLogin() {
+  // Get values
+  const username = document.getElementById('l-user').value.trim();
+  const password = document.getElementById('l-pass').value;
+  const btn = document.getElementById('login-btn');
+
+  // Helper to show error — makes the error box always visible
+  function showErr(msg) {
+    const box = document.getElementById('login-err');
+    box.textContent = msg;
+    box.style.cssText = 'display:block;padding:11px 14px;border-radius:10px;font-size:.85rem;margin-bottom:14px;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;';
+    btn.disabled = false;
+    btn.textContent = 'Sign In';
+  }
+
+  function clearErr() {
+    const box = document.getElementById('login-err');
+    box.style.display = 'none';
+    box.textContent = '';
+  }
+
+  clearErr();
+
+  if (!username || !password) {
+    showErr('Please enter your username and password.');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Signing in…';
+
+  try {
+    // First try the verify_login RPC
+    const { data, error } = await sb.rpc('verify_login', {
+      p_username: username,
+      p_password: password
+    });
+
+    if (error) {
+      showErr('Login error: ' + error.message);
+      return;
+    }
+
+    // Handle both object and stringified JSON responses
+    let result = data;
+    if (typeof data === 'string') {
+      try { result = JSON.parse(data); } catch(e) { result = null; }
+    }
+
+    // Handle array response (some Supabase versions return array)
+    if (Array.isArray(result)) {
+      result = result[0] || null;
+    }
+
+    if (!result || !result.emp_id) {
+      showErr('Incorrect username or password. Please try again.');
+      return;
+    }
+
+    // Success
+    sessionToken = result.session_token;
+    sb = portalClient(sessionToken);
+    localStorage.setItem('ws_session', sessionToken);
+    localStorage.setItem('ws_emp_id', result.emp_id);
+    btn.textContent = 'Loading…';
+    await startApp(result.emp_id);
+
+  } catch (e) {
+    showErr('Connection error: ' + (e.message || 'Please check your internet and try again.'));
+  }
+}
+
+async function startApp(empId) {
+  function loginErr(msg) {
+    // Show login page with error
+    document.getElementById('login-page').style.display = 'flex';
+    document.getElementById('app').style.display = 'none';
+    const box = document.getElementById('login-err');
+    box.textContent = msg;
+    box.style.cssText = 'display:block;padding:11px 14px;border-radius:10px;font-size:.85rem;margin-bottom:14px;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;';
+    const btn = document.getElementById('login-btn');
+    if (btn) { btn.disabled = false; btn.textContent = 'Sign In'; }
+    localStorage.removeItem('ws_session');
+    localStorage.removeItem('ws_emp_id');
+  }
+
+  try {
+    // Load settings and branding
+    const { data: sArr } = await sb.from('settings').select('*');
+    (sArr || []).forEach(r => settings[r.key] = r.value);
+    applyBranding();
+
+    // Fetch employee record
+    const { data: e, error: empErr } = await sb.from('employees')
+      .select('*')
+      .eq('emp_id', empId)
+      .eq('active', true)
+      .maybeSingle();
+
+    if (empErr) { loginErr('Database error: ' + empErr.message); return; }
+    if (!e) { loginErr('Account not found or deactivated. Contact your admin.'); return; }
+
+    empData = e;
+
+    // Re-apply branding in case it wasn't set yet (in case of auto-login path)
+    applyBranding();
+
+    // Set top bar
+    const av = document.getElementById('tb-avatar');
+    if (av) {
+      if (e.photo_url) {
+        const src = e.photo_url.startsWith('http') ? e.photo_url : STORAGE_URL + '/employee-photos/' + e.photo_url;
+        av.innerHTML = `<img src="${src}" style="width:100%;height:100%;object-fit:cover;">`;
+      } else {
+        av.textContent = e.name.charAt(0).toUpperCase();
+      }
+    }
+    const tbName = document.getElementById('tb-name');
+    const tbId = document.getElementById('tb-id');
+    if (tbName) tbName.textContent = e.name;
+    if (tbId) tbId.textContent = e.emp_id;
+
+    // Switch views
+    document.getElementById('login-page').style.display = 'none';
+    document.getElementById('app').style.display = 'flex';
+    go('dashboard');
+
+  } catch (err) {
+    loginErr('Unexpected error: ' + (err.message || 'Please try again.'));
+  }
+}
+
+function clearSession(){localStorage.removeItem('ws_session');localStorage.removeItem('ws_emp_id');}
+async function doLogout(){try{await sb.rpc('end_session');}catch(e){}clearSession();location.reload();}
+function portalClient(token){return wsClient({'x-session-token':token},()=>{if(localStorage.getItem('ws_session')){clearSession();location.reload();}});}
+
+// NAV
+function go(tab){
+  document.querySelectorAll('.bn-item').forEach(b=>b.classList.remove('active'));
+  document.querySelector('.page-content').classList.toggle('wide',tab==='holidays');
+  const nb=document.getElementById('n-'+tab);if(nb)nb.classList.add('active');
+  if(tab==='dashboard')renderDashboard();
+  else if(tab==='attendance')renderAttendance();
+  else if(tab==='leaves')renderLeaves();
+  else if(tab==='payslips')renderPayslips();
+  else if(tab==='holidays')renderHolidayCalendar();
+  else if(tab==='password')renderPassword();
+}
+
+// DASHBOARD
+async function renderDashboard(){
+  setPage(`<div style="text-align:center;padding:40px"><div class="spinner"></div></div>`);
+  const now=new Date();
+  const monthStr=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  const from=monthStr+'-01',last=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(),to=`${monthStr}-${last}`;
+  const todayIST=new Intl.DateTimeFormat('en-CA',IST).format(now);
+  const year=now.getFullYear();
+  await refreshCL();
+  const [{data:atts},{data:leaves},{data:todayRec},{data:rhLeaves}]=await Promise.all([
+    sb.from('attendance').select('*').eq('emp_id',empData.emp_id).gte('date',from).lte('date',to),
+    sb.from('leaves').select('*').eq('emp_id',empData.emp_id).eq('month',monthStr),
+    sb.from('attendance').select('*').eq('emp_id',empData.emp_id).eq('date',todayIST).maybeSingle(),
+    sb.from('leaves').select('date,status').eq('emp_id',empData.emp_id).eq('leave_type','RH').gte('date',`${year}-01-01`).lte('date',`${year}-12-31`)
+  ]);
+  // Count approved/pending RH leaves this year
+  empData.rh_used=(rhLeaves||[]).filter(l=>l.status==='Approved'||l.status==='Pending').length;
+  empData.sl_balance=Math.max(0,1-(leaves||[]).filter(l=>l.leave_type==='SL'&&l.status!=='Rejected').length);
+  const present=(atts||[]).filter(a=>a.in_time).length;
+  const lop=(leaves||[]).filter(l=>l.leave_type==='LOP').length;
+  const pending=(leaves||[]).filter(l=>l.status==='Pending').length;
+  const todayHtml=todayRec
+    ?`<div class="today-card">
+        <div class="label">Today</div>
+        <div class="value">${todayRec.out_time?Number(todayRec.hours_worked).toFixed(2)+' hrs worked':todayRec.in_time?'Punched IN at '+fmtTime(todayRec.in_time):'Not punched in'}</div>
+        <div class="sub">${todayRec.attendance_type||''} ${todayRec.status?'&bull; '+todayRec.status:''}</div>
+      </div>`
+    :`<div class="today-card"><div class="label">Today</div><div class="value">Not punched in yet</div><div class="sub">Open your attendance link to punch in</div></div>`;
+  const sc={'On Time':'green','Late':'yellow','Early Leave':'orange','Absent':'red'};
+  const recentRows=(atts||[]).slice(-5).reverse().map(a=>`<tr>
+    <td>${a.date}</td><td>${fmtTime(a.in_time)}</td><td>${fmtTime(a.out_time)}</td>
+    <td>${a.hours_worked?Number(a.hours_worked).toFixed(2)+'h':'—'}</td>
+    <td><span class="tag tag-${sc[a.status]||'gray'}">${a.status||'—'}</span></td>
+  </tr>`).join('');
+  setPage(`
+    ${todayHtml}
+    <div class="stat-row">
+      <div class="stat-c"><div class="stat-n">${present}</div><div class="stat-l">Present this month</div></div>
+      <div class="stat-c" title="Carries over monthly. All CL expires Dec 31.">
+        <div class="stat-n" style="background:linear-gradient(135deg,#059669,#34d399);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">${empData.cl_left}</div>
+        <div class="stat-l">CL Balance <span style="font-size:.65rem;color:#059669">(carries over)</span></div>
+      </div>
+      <div class="stat-c" title="Sick Leave — 1 per month. Does NOT carry over.">
+        <div class="stat-n" style="background:linear-gradient(135deg,#0ea5e9,#38bdf8);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">${empData.sl_balance??1}</div>
+        <div class="stat-l">SL Balance <span style="font-size:.65rem;color:#0ea5e9">(expires monthly)</span></div>
+      </div>
+      <div class="stat-c" title="Restricted Holidays — apply from holiday calendar. Max 3 per year.">
+        <div class="stat-n" style="background:linear-gradient(135deg,#f59e0b,#fbbf24);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">${3-(empData.rh_used??0)}</div>
+        <div class="stat-l">RH Remaining <span style="font-size:.65rem;color:#f59e0b">(max 3/year)</span></div>
+      </div>
+      <div class="stat-c"><div class="stat-n">${lop}</div><div class="stat-l">LOP days</div></div>
+    </div>
+    <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:.8rem;color:#374151;line-height:1.6">
+      <strong>Leave policy:</strong>
+      &nbsp;CL: 1 added each month, unused <strong>carries over</strong>, all CL expires <strong>Dec 31</strong>.
+      &nbsp;SL: 1 added each month, unused <strong>expires at month end</strong> — no carry.
+      &nbsp;RH: Up to <strong>3 restricted holidays per year</strong> — apply from the Holidays tab.
+    </div>
+    <div class="card">
+      <div class="card-title">Recent Attendance</div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Date</th><th>IN</th><th>OUT</th><th>Hours</th><th>Status</th></tr></thead>
+        <tbody>${recentRows||'<tr class="empty-row"><td colspan="5">No records this month</td></tr>'}</tbody>
+      </table></div>
+    </div>`);
+}
+
+// ATTENDANCE
+async function renderAttendance(){
+  const now=new Date();
+  const defM=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  setPage(`<div class="section-head">My Attendance</div>
+    <div class="card" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+      <div style="flex:1;min-width:140px"><label style="font-size:.8rem;font-weight:600;color:var(--text-2);display:block;margin-bottom:6px">Month</label>
+        <input type="month" id="att-month" value="${defM}" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;font-family:inherit;font-size:.9rem;outline:none;color:var(--text)">
+      </div>
+      <button class="btn-grad" style="width:auto;padding:10px 20px;font-size:.9rem" onclick="loadAtt()">View</button>
+    </div>
+    <div id="att-table" class="card"><div style="text-align:center;color:var(--text-3);padding:20px;font-size:.9rem">Select a month and tap View</div></div>`);
+  loadAtt();
+}
+async function loadAtt(){
+  const m=document.getElementById('att-month')?.value;if(!m)return;
+  const [y,mo]=m.split('-').map(Number);
+  const from=`${y}-${String(mo).padStart(2,'0')}-01`,last=new Date(y,mo,0).getDate(),to=`${y}-${String(mo).padStart(2,'0')}-${last}`;
+  const tbl=document.getElementById('att-table');
+  if(tbl)tbl.innerHTML=`<div style="text-align:center;padding:20px"><div class="spinner"></div></div>`;
+  const {data:atts}=await sb.from('attendance').select('*').eq('emp_id',empData.emp_id).gte('date',from).lte('date',to).order('date',{ascending:false});
+  const sc={'On Time':'green','Late':'yellow','Early Leave':'orange','Absent':'red'};
+  const rows=(atts||[]).map(a=>`<tr>
+    <td>${a.date}</td><td>${a.attendance_type||'—'}</td><td>${fmtTime(a.in_time)}</td>
+    <td>${fmtTime(a.out_time)}</td><td>${a.hours_worked?Number(a.hours_worked).toFixed(2)+'h':'—'}</td>
+    <td><span class="tag tag-${sc[a.status]||'gray'}">${a.status||'—'}</span></td>
+  </tr>`).join('');
+  if(tbl)tbl.innerHTML=`<div class="tbl-wrap"><table>
+    <thead><tr><th>Date</th><th>Type</th><th>IN</th><th>OUT</th><th>Hours</th><th>Status</th></tr></thead>
+    <tbody>${rows||'<tr class="empty-row"><td colspan="6">No records found</td></tr>'}</tbody>
+  </table></div>`;
+}
+
+// Loads this employee's CL dates for a year. includePending is used when checking a new application.
+async function loadCLDates(yr,includePending){
+  const {data,error}=await sb.from('leaves').select('date,status').eq('emp_id',empData.emp_id).eq('leave_type','CL').gte('date',yr+'-01-01').lte('date',yr+'-12-31');
+  if(error)throw error;
+  return (data||[]).filter(l=>l.status==='Approved'||(includePending&&l.status==='Pending')).map(l=>l.date);
+}
+async function refreshCL(){
+  const ym=monthIST();
+  try{
+    const [{data:e},dates]=await Promise.all([sb.from('employees').select('*').eq('emp_id',empData.emp_id).maybeSingle(),loadCLDates(ym.slice(0,4))]);
+    if(e)Object.assign(empData,{cl_balance:e.cl_balance,cl_adjust:e.cl_adjust,cl_adjust_year:e.cl_adjust_year,created_at:e.created_at});
+    empData.cl_left=clBalance(empData,ym,dates);
+  }catch(err){empData.cl_left='—';}
+}
+
+// LEAVES
+async function renderLeaves(){
+  setPage(`<div style="text-align:center;padding:40px"><div class="spinner"></div></div>`);
+  await refreshCL();
+  const {data:leaves}=await sb.from('leaves').select('*').eq('emp_id',empData.emp_id).order('date',{ascending:false});
+  const sc={Pending:'yellow',Approved:'green',Rejected:'red'};
+  const tc={CL:'blue',LOP:'orange',Pending:'gray'};
+  const rows=(leaves||[]).map(l=>`<tr>
+    <td>${fmtDate(l.date)}</td><td><span class="tag tag-${tc[l.leave_type]||'gray'}">${l.leave_type||'—'}</span></td>
+    <td style="max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${l.reason||'—'}</td>
+    <td><span class="tag tag-${sc[l.status]||'gray'}">${l.status||'Pending'}</span></td>
+  </tr>`).join('');
+  setPage(`
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+      <div class="section-head" style="margin:0">My Leaves</div>
+      <button class="btn-grad" style="width:auto;padding:9px 18px;font-size:.85rem" onclick="showApplyLeave()">+ Apply</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px">
+      <div class="card" style="padding:12px 14px;text-align:center;border-top:3px solid #059669">
+        <div style="font-size:.7rem;color:#9ca3af;text-transform:uppercase;font-weight:600;margin-bottom:4px">CL Balance</div>
+        <div style="font-size:1.6rem;font-weight:800;color:#059669">${empData.cl_left}</div>
+        <div style="font-size:.7rem;color:#9ca3af">carries over · expires Dec 31</div>
+      </div>
+      <div class="card" style="padding:12px 14px;text-align:center;border-top:3px solid #0ea5e9">
+        <div style="font-size:.7rem;color:#9ca3af;text-transform:uppercase;font-weight:600;margin-bottom:4px">SL Balance</div>
+        <div style="font-size:1.6rem;font-weight:800;color:#0ea5e9">${empData.sl_balance??1}</div>
+        <div style="font-size:.7rem;color:#9ca3af">expires end of month</div>
+      </div>
+      <div class="card" style="padding:12px 14px;text-align:center;border-top:3px solid #f59e0b">
+        <div style="font-size:.7rem;color:#9ca3af;text-transform:uppercase;font-weight:600;margin-bottom:4px">RH Used</div>
+        <div style="font-size:1.6rem;font-weight:800;color:#f59e0b">${empData.rh_used??0}/3</div>
+        <div style="font-size:.7rem;color:#9ca3af">restricted holidays/year</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Date</th><th>Type</th><th>Reason</th><th>Status</th></tr></thead>
+        <tbody>${rows||'<tr class="empty-row"><td colspan="4">No leave applications yet</td></tr>'}</tbody>
+      </table></div>
+    </div>`);
+}
+async function showApplyLeave(){
+  const today=new Intl.DateTimeFormat('en-CA',IST).format(new Date());
+  const year=new Date().getFullYear();
+  // Load restricted holidays for this year
+  const {data:rhHols}=await sb.from('holidays')
+    .select('date,name').eq('holiday_type','restricted')
+    .gte('date',today).lte('date',`${year+1}-12-31`).order('date');
+  const rhOpts=(rhHols||[]).map(h=>`<option value="${h.date}">${h.date} — ${h.name}</option>`).join('');
+  const rhRemaining=3-(empData.rh_used??0);
+  setPage(`
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:20px">
+      <button onclick="go('leaves')" style="background:none;border:none;cursor:pointer;color:var(--text-2);display:flex;align-items:center;gap:4px;font-size:.9rem;font-weight:500;padding:0">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg> Back
+      </button>
+      <div class="section-head" style="margin:0">Apply for Leave</div>
+    </div>
+    <div class="card">
+      <div id="apply-err" class="alert alert-danger" style="display:none"></div>
+      <div class="form-row"><label>Leave Type</label>
+        <select id="lv-type" onchange="onLeaveTypeChange()">
+          <option value="CL">Casual Leave (CL) — ${empData.cl_left} remaining</option>
+          <option value="SL">Sick Leave (SL) — ${empData.sl_balance??1} remaining this month</option>
+          <option value="RH">Restricted Holiday (RH) — ${rhRemaining} of 3 remaining this year</option>
+          <option value="LOP">Leave Without Pay (LOP)</option>
+        </select>
+      </div>
+      <!-- Normal date picker (shown for CL/SL/LOP) -->
+      <div id="normal-date-row" class="form-row">
+        <label>Date</label><input type="date" id="lv-date" value="${today}" min="${today}">
+      </div>
+      <!-- RH: pick from restricted holiday list -->
+      <div id="rh-date-row" style="display:none">
+        <div class="form-row">
+          <label>Select Restricted Holiday</label>
+          ${rhOpts
+            ?`<select id="lv-rh-date">${rhOpts}</select>`
+            :`<div style="padding:10px;background:#fef9f0;border:1px solid #fde68a;border-radius:9px;font-size:.83rem;color:#92400e">No upcoming restricted holidays listed. Ask admin to add them in Holidays.</div>`}
+        </div>
+        <div style="padding:9px 12px;background:#fffbeb;border:1px solid #fde68a;border-radius:9px;font-size:.8rem;color:#92400e;line-height:1.5;margin-bottom:12px">
+          <strong>Restricted Holiday Rules:</strong> Max 3 per year. Must be from the official restricted holiday list.
+          If not applied, the day counts as LOP if you are absent, or as a normal working day if you come in.
+          RH: ${rhRemaining} remaining this year.
+        </div>
+      </div>
+      <!-- SL info -->
+      <div id="sl-info" style="display:none;padding:9px 12px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:9px;font-size:.8rem;color:#0369a1;line-height:1.5;margin-bottom:12px">
+        <strong>Sick Leave (SL):</strong> 1 SL credited per month. Does NOT carry over to next month.
+        Current balance: ${empData.sl_balance??1} SL this month.
+      </div>
+      <div class="form-row"><label>Reason</label><textarea id="lv-reason" placeholder="Describe your reason…" rows="3"></textarea></div>
+      <button class="btn-grad" onclick="submitLeave()">Submit Application</button>
+    </div>`);
+}
+function onLeaveTypeChange(){
+  const type=document.getElementById('lv-type').value;
+  document.getElementById('normal-date-row').style.display=type==='RH'?'none':'block';
+  document.getElementById('rh-date-row').style.display=type==='RH'?'block':'none';
+  document.getElementById('sl-info').style.display=type==='SL'?'block':'none';
+}
+
+async function submitLeave(){
+  const type=document.getElementById('lv-type').value;
+  const reason=document.getElementById('lv-reason').value.trim();
+  const errEl=document.getElementById('apply-err');errEl.style.display='none';
+  // Get date depending on type
+  let date;
+  if(type==='RH'){
+    const rhSel=document.getElementById('lv-rh-date');
+    if(!rhSel){errEl.textContent='No restricted holidays available. Ask admin to add them.';errEl.style.display='block';return;}
+    date=rhSel.value;
+  } else {
+    date=document.getElementById('lv-date').value;
+  }
+  if(!date){errEl.textContent='Please select a date.';errEl.style.display='block';return;}
+  if(!reason){errEl.textContent='Please enter a reason.';errEl.style.display='block';return;}
+  // Validate balances
+  const month=date.slice(0,7),yr=date.slice(0,4);
+  if(type==='CL'){
+    let left;
+    try{left=clBalance(empData,month,(await loadCLDates(yr,true)).filter(d=>d!==date));}
+    catch(err){errEl.textContent=err.message;errEl.style.display='block';return;}
+    if(left<1){errEl.textContent='No CL available for '+new Date(+yr,+month.slice(5)-1).toLocaleString('en-IN',{month:'long',year:'numeric'})+'.';errEl.style.display='block';return;}
+  }
+  if(type==='SL'||type==='RH'){
+    const {data:taken,error:tErr}=await sb.from('leaves').select('date,status').eq('emp_id',empData.emp_id).eq('leave_type',type)
+      .gte('date',type==='SL'?month+'-01':yr+'-01-01').lte('date',type==='SL'?month+'-'+new Date(+yr,+month.slice(5),0).getDate():yr+'-12-31');
+    if(tErr){errEl.textContent=tErr.message;errEl.style.display='block';return;}
+    const n=(taken||[]).filter(l=>l.status!=='Rejected'&&l.date!==date).length;
+    if(type==='SL'&&n>=1){errEl.textContent='You have already used your 1 Sick Leave for that month.';errEl.style.display='block';return;}
+    if(type==='RH'&&n>=3){errEl.textContent='You have already used all 3 Restricted Holidays this year.';errEl.style.display='block';return;}
+  }
+  const {error}=await sb.from('leaves').upsert({
+    emp_id:empData.emp_id,date,leave_type:type,month,reason,status:'Pending'
+  },{onConflict:'emp_id,date'});
+  if(error){errEl.textContent=error.code==='42501'?'You already have an approved leave on this date.':error.message;errEl.style.display='block';return;}
+  toast('Leave application submitted!','success');
+  go('leaves');
+}
+
+
+// ── CASUAL LEAVE ──
+// From 2027: 1 CL is earned on the 1st of every month, unused CL carries forward, all of it ends on 31 Dec.
+// The balance is worked out from the leave records, so nothing has to run on the 1st.
+// Before 2027 the balance typed in by the admin is used.
+const CL_AUTO_FROM=2027;
+function monthIST(d){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(d||new Date()).slice(0,7);}
+function clRaw(emp,ym,clDates){
+  const y=+ym.slice(0,4),m=+ym.slice(5,7);
+  if(y<CL_AUTO_FROM)return Number(emp.cl_balance)||0;
+  const joined=emp.created_at?monthIST(new Date(emp.created_at)):'';
+  const start=joined.slice(0,4)===String(y)?+joined.slice(5,7):1;
+  const adj=Number(emp.cl_adjust_year)===y?Number(emp.cl_adjust)||0:0;
+  // CL already taken or booked in later months is kept aside, so it cannot be spent twice
+  let left=Infinity;
+  for(let k=m;k<=12;k++){
+    const used=clDates.filter(d=>+d.slice(0,4)===y&&+d.slice(5,7)<=k).length;
+    left=Math.min(left,Math.max(0,k-start+1)+adj-used);
+  }
+  return left;
+}
+function clBalance(emp,ym,clDates){return Math.max(0,clRaw(emp,ym,clDates));}
+
+// ── PAYROLL RULES (keep identical in admin.html and employee-portal.html) ──
+function secondSaturday(y,mo){
+  for(let d=8;d<=14;d++)if(new Date(y,mo-1,d).getDay()===6)return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+}
+// auto: anyone punched in on the 2nd Saturday → 4th is off, otherwise 2nd is off
+function offSaturdays(setting,workedOn2nd){
+  if(setting==='2nd')return[2];
+  if(setting==='4th')return[4];
+  if(setting==='both')return[2,4];
+  if(setting==='none')return[];
+  return workedOn2nd?[4]:[2];
+}
+function isAutoLeave(l){return /^(Auto |Absent on Restricted)/.test(l.reason||'');}
+function hoursFor(a,ds,reqH,outTime){
+  if(a.out_time)return Math.max(0,Math.min(Number(a.hours_worked)||0,reqH));
+  const inT=new Date(a.in_time);let out=new Date(`${ds}T${outTime.slice(0,5)}:00+05:30`);
+  if(out<=inT)out=new Date(`${ds}T23:59:00+05:30`);
+  return Math.max(0,Math.min((out-inT)/3600000,reqH));
+}
+// Classifies every day of the month. asOf = days on/after this with no punch are not treated as absent.
+// clLeft = CL that may be auto-applied to absences (pass 0 when only displaying a slip).
+function classifyMonth({y,mo,reqH,outTime,offSats,holidays,atts,leaves,asOf,clLeft}){
+  const att={},lv={},hol={};
+  (atts||[]).forEach(a=>att[a.date]=a);(leaves||[]).forEach(l=>lv[l.date]=l);(holidays||[]).forEach(h=>hol[h.date]=h);
+  const last=new Date(y,mo,0).getDate(),days=[];
+  for(let d=1;d<=last;d++){
+    const ds=`${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`,dow=new Date(y,mo-1,d).getDay();
+    const a=att[ds],l=lv[ds],h=hol[ds],rh=h&&h.holiday_type==='restricted';
+    const day={ds,dow,att:a};
+    const set=(kind,label,hrs)=>Object.assign(day,{kind,label,hrs});
+    if(dow===0)set('off','Sunday',reqH);
+    else if(dow===6&&offSats.includes(Math.ceil(d/7)))set('off','Off Sat',reqH);
+    else if(h&&!rh)set('off',h.name||'Holiday',reqH);
+    else if(a&&a.in_time)set('work',a.attendance_type||'Working',hoursFor(a,ds,reqH,outTime));
+    else if(l&&l.status==='Approved'&&l.leave_type==='CL')set('CL','Casual Leave',reqH);
+    else if(l&&l.status==='Approved'&&l.leave_type==='SL')set('SL','Sick Leave',reqH);
+    else if(l&&l.status==='Approved'&&l.leave_type==='RH'&&rh)set('RH','RH: '+(h.name||''),reqH);
+    else if(ds>=asOf)set('future','Upcoming',reqH);
+    else if(l&&!isAutoLeave(l))set('LOP','LOP',0);
+    else if(!rh&&clLeft>=1){clLeft--;set('CL','Casual Leave',reqH);day.auto=true;}
+    else{set('LOP',l?'LOP':'Absent',0);day.auto=!l;}
+    days.push(day);
+  }
+  return days;
+}
+function salaryFrom(days,basic,reqH,method){
+  const n=k=>days.filter(d=>d.kind===k).length;
+  const wd=days.length-n('off'),lop=n('LOP');
+  const paidH=days.reduce((s,d)=>s+d.hrs,0);
+  const workedH=days.filter(d=>d.kind==='work').reduce((s,d)=>s+d.hrs,0);
+  const maxH=days.length*reqH,perDay=wd?basic/wd:0,perHour=maxH?basic/maxH:0;
+  const net=method==='daily'?Math.max(0,Math.round(basic-lop*perDay)):Math.round(paidH*perHour);
+  return{wd,lop,cl:n('CL'),sl:n('SL'),rh:n('RH'),future:n('future'),present:n('work'),paidH,workedH,maxH,perDay,perHour,net};
+}
+// Text for the Amount column, so the rows add up to the net salary
+function dayAmount(d,p,method){
+  if(method!=='daily')return'₹'+Math.round(d.hrs*p.perHour).toLocaleString('en-IN');
+  if(d.kind==='off')return'Paid off';
+  return'₹'+(d.kind==='LOP'?0:Math.round(p.perDay)).toLocaleString('en-IN');
+}
+
+// PAYSLIPS
+async function renderPayslips(){
+  setPage(`
+    <div class="section-head">My Payslips</div>
+    <div class="card">
+      <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+        <div style="flex:1;min-width:140px">
+          <label style="font-size:.8rem;font-weight:600;color:var(--text-2);display:block;margin-bottom:6px">Month</label>
+          <input type="month" id="ps-month" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;font-family:inherit;font-size:.9rem;outline:none;color:var(--text)">
+        </div>
+        <button class="btn-grad" style="width:auto;padding:10px 20px;font-size:.9rem" onclick="loadPayslip()">View Payslip</button>
+      </div>
+    </div>
+    <div id="ps-content"></div>`);
+}
+
+async function loadPayslip(){
+  const month=document.getElementById('ps-month')?.value;
+  if(!month){toast('Select a month','error');return;}
+  const el=document.getElementById('ps-content');
+  el.innerHTML=`<div style="text-align:center;padding:32px"><div class="spinner"></div></div>`;
+
+  const [y,mo]=month.split('-').map(Number);
+  const from=`${y}-${String(mo).padStart(2,'0')}-01`;
+  const lastDay=new Date(y,mo,0).getDate();
+  const to=`${y}-${String(mo).padStart(2,'0')}-${lastDay}`;
+  const mn=new Date(y,mo-1).toLocaleString('en-IN',{month:'long',year:'numeric'});
+
+  const [{data:sal},{data:atts},{data:leaves},{data:holidays}]=await Promise.all([
+    sb.from('salary').select('*').eq('emp_id',empData.emp_id).eq('month',month).maybeSingle(),
+    sb.from('attendance').select('*').eq('emp_id',empData.emp_id).gte('date',from).lte('date',to),
+    sb.from('leaves').select('*').eq('emp_id',empData.emp_id).eq('month',month),
+    sb.from('holidays').select('*').gte('date',from).lte('date',to)
+  ]);
+
+  if(!sal){
+    el.innerHTML=`<div class="card" style="text-align:center;padding:32px;color:var(--text-3)">
+      No payslip found for ${mn}.<br>
+      <span style="font-size:.82rem">Ask your admin to calculate salary for this month.</span>
+    </div>`;
+    return;
+  }
+
+  const reqH = parseFloat((settings&&settings.RequiredHours)||7);
+  const offOut = (settings && settings.OfficeOutTime) || '18:30';
+  const method=sal.calc_method||'hourly';
+  const {data:worked2nd}=await sb.rpc('worked_on',{p_date:secondSaturday(y,mo)});
+  const asOf=new Intl.DateTimeFormat('en-CA',IST).format(new Date(sal.generated_at||Date.now()));
+  const days=classifyMonth({y,mo,reqH,outTime:offOut,offSats:offSaturdays(settings.OffSaturdays,worked2nd===true),holidays,atts,leaves,asOf,clLeft:0});
+  const p=salaryFrom(days,Number(sal.monthly_salary),reqH,method);
+  const fmtT=(ts)=>{if(!ts)return'—';return new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:true}).format(new Date(ts));};
+
+  const bgs={off:'#f0f9ff',work:'#fff',CL:'#fffbeb',SL:'#f0f9ff',RH:'#fef9c3',LOP:'#fff5f5',future:'#fafafa'};
+  const td='padding:2px 4px;font-size:8pt;';
+  const rows=days.map(d=>{
+    const a=d.att,noOut=a?.in_time&&!a?.out_time;
+    return `<tr style="background:${bgs[d.kind]}">
+      <td style="${td}white-space:nowrap">${d.ds}</td>
+      <td style="${td}">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.dow]}</td>
+      <td style="${td}">${d.label}</td>
+      <td style="${td}white-space:nowrap">${a?.in_time?fmtT(a.in_time):'—'}</td>
+      <td style="${td}white-space:nowrap">${a?.out_time?fmtT(a.out_time):noOut?'Auto ('+offOut+')':'—'}</td>
+      <td style="${td}font-weight:600">${d.hrs>0?d.hrs.toFixed(2)+'h':'—'}</td>
+      <td style="${td}text-align:right;font-weight:600;color:${d.kind==='LOP'?'#dc2626':'inherit'}">${dayAmount(d,p,method)}</td>
+    </tr>`;}).join('');
+
+  const company=settings.CompanyName||'Work Sync';
+  const appName=settings.AppName||'Work Sync';
+
+  el.innerHTML=`
+    <div class="card" id="slip-content-${month.replace('-','')}">
+      <div style="text-align:center;padding-bottom:14px;border-bottom:2px solid var(--border);margin-bottom:14px">
+        <div style="font-size:1.2rem;font-weight:800;background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">${company}</div>
+        <div style="font-size:.8rem;color:var(--text-3)">${appName} &bull; Payroll</div>
+        <div style="font-size:.95rem;font-weight:700;margin-top:4px;color:var(--text)">Salary Slip — ${mn}</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;padding:12px;background:var(--surface-2);border-radius:10px;font-size:.84rem">
+        <div><span style="font-size:.7rem;color:var(--text-3);display:block;text-transform:uppercase;letter-spacing:.04em">Employee ID</span><strong>${empData.emp_id}</strong></div>
+        <div><span style="font-size:.7rem;color:var(--text-3);display:block;text-transform:uppercase;letter-spacing:.04em">Name</span><strong>${empData.name}</strong></div>
+        <div><span style="font-size:.7rem;color:var(--text-3);display:block;text-transform:uppercase;letter-spacing:.04em">Designation</span>${empData.designation||'—'}</div>
+        <div><span style="font-size:.7rem;color:var(--text-3);display:block;text-transform:uppercase;letter-spacing:.04em">Basic Salary</span><strong>₹${Number(sal.monthly_salary).toLocaleString('en-IN')}</strong></div>
+        <div><span style="font-size:.7rem;color:var(--text-3);display:block;text-transform:uppercase;letter-spacing:.04em">Working Days</span>${sal.total_working_days}</div>
+        <div><span style="font-size:.7rem;color:var(--text-3);display:block;text-transform:uppercase;letter-spacing:.04em">Days Present</span>${sal.attended_days}</div>
+        <div><span style="font-size:.7rem;color:var(--text-3);display:block;text-transform:uppercase;letter-spacing:.04em">CL Used</span>${sal.cl_used||0}</div>
+        <div><span style="font-size:.7rem;color:var(--text-3);display:block;text-transform:uppercase;letter-spacing:.04em">LOP Days</span>
+          <span style="${(sal.lop_days||0)>0?'color:var(--danger);font-weight:700':''}'">${sal.lop_days||0}</span>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th><th>Day</th><th>Type</th><th>IN</th><th>OUT</th><th>Hours</th><th>Amount</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-top:14px;padding-top:14px;border-top:2px solid var(--border)">
+        <span style="font-size:.78rem;color:var(--text-2)">${method==='daily'?`Day basis, ₹${Math.round(p.perDay).toLocaleString('en-IN')}/day`:`${p.paidH.toFixed(2)}h × ₹${p.perHour.toFixed(2)}/hr`} &bull; LOP: ${sal.lop_days||0} day(s) &bull; Working days: ${sal.total_working_days}</span>
+        <span style="font-size:1.05rem;background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">Net: ₹${Number(sal.salary_amount).toLocaleString('en-IN')}</span>
+      </div>
+      <div style="text-align:center;font-size:.7rem;color:var(--text-3);margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">
+        Computer-generated payslip for ${empData.name} (${empData.emp_id}) — ${mn}
+      </div>
+    </div>
+    <button class="btn-grad" style="margin-top:12px" onclick="printEmployeeSlip('${month.replace('-','')}','${empData.name}','${mn}')">Print / Save as PDF</button>
+  `;
+}
+
+// PASSWORD
+function renderPassword(){
+  setPage(`
+    <div class="section-head">Change Password</div>
+    <div class="card">
+      <div id="pw-msg" style="display:none" class="alert"></div>
+      <div class="form-row"><label>Current Password</label>
+        <div class="pw-wrap-form"><input type="password" id="pw-current" placeholder="Current password">
+          <button class="pw-eye" onclick="togglePw('pw-current',this)" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        </div>
+      </div>
+      <div class="form-row"><label>New Password</label>
+        <div class="pw-wrap-form"><input type="password" id="pw-new" placeholder="Min 6 characters">
+          <button class="pw-eye" onclick="togglePw('pw-new',this)" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        </div>
+      </div>
+      <div class="form-row"><label>Confirm New Password</label>
+        <div class="pw-wrap-form"><input type="password" id="pw-confirm" placeholder="Re-enter new password">
+          <button class="pw-eye" onclick="togglePw('pw-confirm',this)" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        </div>
+      </div>
+      <button class="btn-grad" onclick="changePassword()">Update Password</button>
+    </div>`);
+}
+async function changePassword(){
+  const cur=document.getElementById('pw-current').value;
+  const nw=document.getElementById('pw-new').value;
+  const conf=document.getElementById('pw-confirm').value;
+  const msg=document.getElementById('pw-msg');msg.style.display='none';
+  if(!cur||!nw||!conf){msg.textContent='Please fill all fields.';msg.className='alert alert-danger';msg.style.display='block';return;}
+  if(nw.length<6){msg.textContent='New password must be at least 6 characters.';msg.className='alert alert-danger';msg.style.display='block';return;}
+  if(nw!==conf){msg.textContent='New passwords do not match.';msg.className='alert alert-danger';msg.style.display='block';return;}
+  const {data,error}=await sb.rpc('change_password',{p_emp_id:empData.emp_id,p_old_password:cur,p_new_password:nw});
+  if(error||!data){msg.textContent='Current password is incorrect.';msg.className='alert alert-danger';msg.style.display='block';return;}
+  toast('Password updated successfully','success');
+  msg.textContent='Password updated successfully.';msg.className='alert alert-success';msg.style.display='block';
+  document.getElementById('pw-current').value='';document.getElementById('pw-new').value='';document.getElementById('pw-confirm').value='';
+}
+
+// INIT
+function printEmployeeSlip(monthId, empName, monthName){
+  const slipEl = document.getElementById('slip-content-'+monthId);
+  const pw = document.getElementById('ep-print-window');
+  if(!slipEl||!pw){window.print();return;}
+  pw.innerHTML = slipEl.outerHTML;
+  pw.style.display = 'block';
+  setTimeout(()=>{
+    window.print();
+    setTimeout(()=>{
+      pw.style.display='none';
+      pw.innerHTML='';
+    },500);
+  },100);
+}
+
+
+// ── HOLIDAY CALENDAR ──────────────────────────────────────────
+const CAL_MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const CAL_DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+function escHtml(t){return String(t??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+const cal={year:0,month:null,hols:[],rh:[]}; // month null = full year
+
+async function renderHolidayCalendar(){
+  cal.month=null;
+  await loadCalYear(+monthIST().slice(0,4));
+}
+async function loadCalYear(year){
+  setPage(`<div style="text-align:center;padding:40px"><div class="spinner"></div></div>`);
+  const from=year+'-01-01',to=year+'-12-31';
+  const [h,l]=await Promise.all([
+    sb.from('holidays').select('date,name,holiday_type').gte('date',from).lte('date',to).order('date'),
+    sb.from('leaves').select('date,status').eq('emp_id',empData.emp_id).eq('leave_type','RH').gte('date',from).lte('date',to)
+  ]);
+  if(h.error||l.error){setPage('<div class="alert alert-danger">Could not load the calendar. Check your internet and open Holidays again.</div>');return;}
+  Object.assign(cal,{year,hols:h.data||[],rh:l.data||[]});
+  drawCalendar();
+}
+function calYear(step){loadCalYear(cal.year+step);}
+function calOpen(m){cal.month=m;drawCalendar();window.scrollTo(0,0);}
+function calMonth(step){
+  const m=cal.month+step;
+  if(m<0){cal.month=11;loadCalYear(cal.year-1);}
+  else if(m>11){cal.month=0;loadCalYear(cal.year+1);}
+  else calOpen(m);
+}
+// One month of round dates. big adds the festival name under the date.
+function calDates(m,big){
+  const today=new Intl.DateTimeFormat('en-CA',IST).format(new Date());
+  let out=CAL_DAYS.map(d=>`<b>${big?d.slice(0,3):d[0]}</b>`).join('')+'<span></span>'.repeat(new Date(cal.year,m,1).getDay());
+  for(let d=1;d<=new Date(cal.year,m+1,0).getDate();d++){
+    const ds=`${cal.year}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const h=cal.hols.find(x=>x.date===ds),cls=['cal-d'];
+    if(h)cls.push(h.holiday_type==='restricted'?'res':'gen');
+    else if(new Date(cal.year,m,d).getDay()===0)cls.push('sun');
+    if(ds===today)cls.push('today');
+    const dot=`<span class="${cls.join(' ')}"${h?` title="${escHtml(h.name)}"`:''}>${d}</span>`;
+    out+=big?`<div class="cal-cell">${dot}${h?`<small>${escHtml(h.name)}</small>`:''}</div>`:dot;
+  }
+  return `<div class="cal-g">${out}</div>`;
+}
+function calList(hols){
+  if(!hols.length)return '<div style="text-align:center;color:#78716c;padding:20px;font-size:.9rem">No holidays added.</div>';
+  return hols.map(h=>{
+    const dt=new Date(h.date+'T00:00:00'),res=h.holiday_type==='restricted',mine=cal.rh.find(l=>l.date===h.date);
+    const st=!res?'':mine?({Approved:'Approved',Pending:'Waiting for approval',Rejected:'Rejected'}[mine.status]||''):'Not applied';
+    return `<div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #f3f4f6">
+      <span class="cal-d ${res?'res':'gen'}" style="width:36px;height:36px;font-size:.9rem;flex-shrink:0">${dt.getDate()}</span>
+      <div style="flex:1"><div style="font-size:.92rem;font-weight:600">${escHtml(h.name)}</div>
+      <div style="font-size:.78rem;color:#78716c">${CAL_DAYS[dt.getDay()]}, ${CAL_MONTHS[dt.getMonth()]}</div></div>
+      <div style="text-align:right;font-size:.78rem;color:#57534e"><strong>${res?'Restricted':'General'}</strong>${st?`<div>${st}</div>`:''}</div>
+    </div>`;}).join('');
+}
+function drawCalendar(){
+  const inMonth=m=>cal.hols.filter(h=>+h.date.slice(5,7)===m+1);
+  const yearView=cal.month===null,now=monthIST();
+  const used=cal.rh.filter(l=>l.status!=='Rejected').length;
+  const head=(title,fn,what)=>`<div class="cal-head"><button class="cal-nav" onclick="${fn}(-1)" aria-label="Previous ${what}">‹</button><div class="cal-title">${title}</div><button class="cal-nav" onclick="${fn}(1)" aria-label="Next ${what}">›</button></div>`;
+  const legend='<div class="cal-legend"><span><i class="gen"></i>General holiday</span><span><i class="res"></i>Restricted holiday</span><span><i class="today"></i>Today</span></div>';
+  const body=yearView
+    ?head(cal.year,'calYear','year')+legend+'<div class="cal-year">'+CAL_MONTHS.map((n,m)=>`<button class="cal-mini${now===`${cal.year}-${String(m+1).padStart(2,'0')}`?' now':''}" onclick="calOpen(${m})" aria-label="Open ${n} ${cal.year}"><h4>${n}</h4>${calDates(m,false)}${inMonth(m).length?`<div class="cal-names">${inMonth(m).map(h=>`<div><strong>${+h.date.slice(8)}</strong> ${escHtml(h.name)}</div>`).join('')}</div>`:''}</button>`).join('')+'</div>'
+    :`<button class="cal-back" onclick="calOpen(null)">← Full year ${cal.year}</button>`+head(CAL_MONTHS[cal.month]+' '+cal.year,'calMonth','month')+legend+`<div class="cal-big">${calDates(cal.month,true)}</div>`;
+  setPage(body+`
+    <div class="card" style="margin-top:16px">
+      <div style="font-size:1rem;font-weight:700">${yearView?cal.year:CAL_MONTHS[cal.month]+' '+cal.year} holidays</div>
+      <div style="font-size:.82rem;color:#57534e;margin:2px 0 8px">Restricted holidays used in ${cal.year}: ${used} of 3. Apply from Leaves.</div>
+      ${calList(yearView?cal.hols:inMonth(cal.month))}
+    </div>`);
+}
+
+async function init() {
+  // Step 1: Load settings and apply branding FIRST — before any session check
+  // This ensures company name/logo always appear on login page
+  try {
+    const { data: sArr, error: sErr } = await sb.from('settings').select('*');
+    if (!sErr && sArr) {
+      sArr.forEach(r => settings[r.key] = r.value);
+    }
+  } catch(e) {
+    console.error('Settings load error:', e);
+  }
+  // Apply branding immediately — login page is already visible (display:flex inline)
+  applyBranding();
+
+  // Step 2: Check for saved session (auto-login)
+  const savedId = localStorage.getItem('ws_emp_id');
+  const savedSession = localStorage.getItem('ws_session');
+
+  if (savedId && savedSession) {
+    sb = portalClient(savedSession);
+    const { data: who } = await sb.rpc('whoami');
+    if (who && who.emp_id === savedId) {
+      sessionToken = savedSession;
+      await startApp(savedId);
+      return;
+    }
+    sb = wsClient();
+  }
+  clearSession();
+
+  // Step 3: Show login page (already visible via inline style, just ensure it)
+  document.getElementById('login-page').style.display = 'flex';
+}
+init();
+
+</script>
+</body>
+</html>
