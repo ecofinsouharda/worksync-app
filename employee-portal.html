@@ -662,7 +662,7 @@ async function showApplyLeave(){
         </div>
         <div style="padding:9px 12px;background:#fffbeb;border:1px solid #fde68a;border-radius:9px;font-size:.8rem;color:#92400e;line-height:1.5;margin-bottom:12px">
           <strong>Restricted Holiday Rules:</strong> Max 3 per year. Must be from the official restricted holiday list.
-          If not applied, the day counts as LOP if you are absent, or as a normal working day if you come in.
+          If you do not apply and stay absent, 1 CL is used. With no CL left, the day is unpaid (LOP).
           RH: ${rhRemaining} remaining this year.
         </div>
       </div>
@@ -783,7 +783,7 @@ function classifyMonth({y,mo,reqH,outTime,offSats,holidays,atts,leaves,asOf,clLe
     else if(l&&l.status==='Approved'&&l.leave_type==='RH'&&rh)set('RH','RH: '+(h.name||''),reqH);
     else if(ds>=asOf)set('future','Upcoming',reqH);
     else if(l&&!isAutoLeave(l))set('LOP','LOP',0);
-    else if(!rh&&clLeft>=1){clLeft--;set('CL','Casual Leave',reqH);day.auto=true;}
+    else if(clLeft>=1){clLeft--;set('CL','Casual Leave',reqH);day.auto=true;}
     else{set('LOP',l?'LOP':'Absent',0);day.auto=!l;}
     days.push(day);
   }
