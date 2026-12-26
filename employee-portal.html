@@ -492,15 +492,16 @@ async function renderDashboard(){
         <div class="value">${todayRec.out_time?Number(todayRec.hours_worked).toFixed(2)+' hrs worked':todayRec.in_time?'Punched IN at '+fmtTime(todayRec.in_time):'Not punched in'}</div>
         <div class="sub">${todayRec.attendance_type||''} ${todayRec.status?'&bull; '+todayRec.status:''}</div>
       </div>`
-    :`<div class="today-card"><div class="label">Today</div><div class="value">Not punched in yet</div><div class="sub">Open your attendance link to punch in</div></div>`;
+    :`<div class="today-card"><div class="label">Today</div><div class="value">Not punched in yet</div><div class="sub">Tap Mark Attendance to punch in</div></div>`;
   const sc={'On Time':'green','Late':'yellow','Early Leave':'orange','Absent':'red'};
   const recentRows=(atts||[]).slice(-5).reverse().map(a=>`<tr>
     <td>${a.date}</td><td>${fmtTime(a.in_time)}</td><td>${fmtTime(a.out_time)}</td>
     <td>${a.hours_worked?Number(a.hours_worked).toFixed(2)+'h':'—'}</td>
     <td><span class="tag tag-${sc[a.status]||'gray'}">${a.status||'—'}</span></td>
   </tr>`).join('');
+  const punch=empData.access_token&&!todayRec?.out_time?`<a class="btn-grad" style="display:block;text-align:center;text-decoration:none;margin-bottom:16px" href="attendance.html?token=${encodeURIComponent(empData.access_token)}">${todayRec?.in_time?'Punch OUT':'Mark Attendance'}</a>`:'';
   setPage(`
-    ${todayHtml}
+    ${todayHtml}${punch}
     <div class="stat-row">
       <div class="stat-c"><div class="stat-n">${present}</div><div class="stat-l">Present this month</div></div>
       <div class="stat-c" title="Carries over monthly. All CL expires Dec 31.">
