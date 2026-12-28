@@ -163,6 +163,7 @@ tr:hover td{background:#fafafa;}
   @page{size:A4 portrait;margin:6mm 5mm 6mm 5mm;}
   #slip-print-window *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;box-sizing:border-box !important;}
 }
+#aa-out:disabled{opacity:.4;background:#f3f4f6;}
 </style>
 </head>
 <body>
@@ -671,14 +672,17 @@ async function loadAtt(){
 // For an employee who forgot to punch in
 function showAddAtt(){
   const today=new Intl.DateTimeFormat('en-CA',IST).format(new Date()),pre=document.getElementById('f-emp')?.value;
+  const outT=(settings.OfficeOutTime||'18:30').slice(0,5),open=new Date()<new Date(`${today}T${outT}:00+05:30`); // office still open today
   showModal(`<div class="modal"><h3>Add Attendance</h3>
     <div id="aa-err" class="alert alert-danger" style="display:none"></div>
     <div class="form-row"><label>Employee *</label><select id="aa-emp"><option value="">Choose employee</option>${window._attEmps.map(e=>`<option value="${esc(e.emp_id)}" ${e.emp_id===pre?'selected':''}>${esc(e.emp_id)} — ${esc(e.name)}</option>`).join('')}</select></div>
     <div class="form-row"><label>Date *</label><input type="date" id="aa-date" value="${today}" max="${today}"></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
       <div class="form-row"><label>Punch IN *</label><input type="time" id="aa-in" value="${esc((settings.OfficeInTime||'09:30').slice(0,5))}"></div>
-      <div class="form-row"><label>Punch OUT</label><input type="time" id="aa-out" value="${esc((settings.OfficeOutTime||'18:30').slice(0,5))}"></div>
+      <div class="form-row"><label>Punch OUT</label><input type="time" id="aa-out" value="${esc(outT)}" ${open?'disabled':''}></div>
     </div>
+    <div class="form-row"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="aa-noout" ${open?'checked':''} onchange="document.getElementById('aa-out').disabled=this.checked"> Add Punch IN only</label>
+      <div style="font-size:.8rem;color:#6b7280;margin-top:4px">The employee can punch out later today. If nobody adds a Punch OUT, the office OUT time (${fmtTime(today+'T'+outT+':00+05:30')}) is used.</div></div>
     <div class="form-row"><label>Type</label><select id="aa-type">${window._types.map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
     <div class="form-row"><label>Reason *</label><textarea id="aa-note" placeholder="Example: phone was not working"></textarea></div>
     <div class="modal-actions">
@@ -689,13 +693,14 @@ function showAddAtt(){
 async function addAtt(){
   const v=id=>document.getElementById(id).value.trim();
   const bad=msg=>{const el=document.getElementById('aa-err');el.textContent=msg;el.style.display='block';document.getElementById('aa-save').disabled=false;};
-  const emp=v('aa-emp'),date=v('aa-date'),tin=v('aa-in'),tout=v('aa-out'),note=v('aa-note');
+  const emp=v('aa-emp'),date=v('aa-date'),tin=v('aa-in'),only=document.getElementById('aa-noout').checked,tout=only?'':v('aa-out'),note=v('aa-note');
   const now=new Date(),today=new Intl.DateTimeFormat('en-CA',IST).format(now),at=t=>new Date(`${date}T${t}:00+05:30`);
   if(!emp)return bad('Choose an employee.');
   if(!date||date>today)return bad('Choose today or an earlier date.');
   if(!tin)return bad('Enter the Punch IN time.');
+  if(!only&&!tout)return bad('Enter the Punch OUT time, or tick "Add Punch IN only".');
   if(!note)return bad('Enter the reason.');
-  if(at(tin)>now||(tout&&at(tout)>now))return bad('The time cannot be later than now. For someone still at work, leave Punch OUT empty.');
+  if(at(tin)>now||(tout&&at(tout)>now))return bad('The time cannot be later than now. For someone still at work, tick "Add Punch IN only".');
   if(tout&&at(tout)<=at(tin))return bad('Punch OUT must be after Punch IN.');
   document.getElementById('aa-save').disabled=true;
   const late=at(tin)>new Date(at((settings.OfficeInTime||'09:30').slice(0,5)).getTime()+(parseInt(settings.RelaxationMinutes)||0)*60000);
