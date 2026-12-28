@@ -304,29 +304,46 @@ function toggleFieldVisitCard(){
   fvCard.style.display=(type==='Field Visit'&&!nearBranch2&&!todayRec)?'block':'none';
 }
 
-// Preview photo selected for field visit
+// Field visit photo. The picture shown in the preview is exactly the one that gets uploaded.
+let fvPhoto=null,fvPhotoJob=null;
 function previewFVPhoto(input){
   const file=input.files[0];
-  if(!file)return;
-  const reader=new FileReader();
-  reader.onload=e=>{
-    document.getElementById('fv-photo-img').src=e.target.result;
+  if(!file)return; // camera closed without a new photo: keep the earlier one
+  input.value='';  // so the same photo can be chosen again
+  fvPhotoJob=shrinkPhoto(file).then(blob=>{
+    fvPhoto=blob;
+    const img=document.getElementById('fv-photo-img');
+    if(img.src.startsWith('blob:'))URL.revokeObjectURL(img.src);
+    img.src=URL.createObjectURL(blob);
     document.getElementById('fv-photo-preview').style.display='block';
     document.getElementById('fv-photo-placeholder').style.display='none';
-  };
-  reader.readAsDataURL(file);
-  // Show geo tag if GPS available
-  if(locOK&&userLat&&userLng){
-    document.getElementById('fv-geo-tag').style.display='block';
-    document.getElementById('fv-geo-text').textContent=`${userLat.toFixed(5)}, ${userLng.toFixed(5)}`;
-  }
+    showGeoTag();
+  }).catch(()=>toast('This photo could not be read. Please take it again.','error',5000));
+}
+function showGeoTag(){
+  const on=!!(fvPhoto&&locOK);
+  document.getElementById('fv-geo-tag').style.display=on?'block':'none';
+  if(on)document.getElementById('fv-geo-text').textContent=`${userLat.toFixed(5)}, ${userLng.toFixed(5)}`;
+}
+// Phone photos are 4 to 12 MB. 1600 pixels is clear enough and uploads quickly on mobile data.
+async function shrinkPhoto(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=new Image();img.src=url;await img.decode();
+    const k=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
+    c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    const blob=await new Promise(done=>c.toBlob(done,'image/jpeg',.8));
+    c.width=c.height=0;
+    if(!blob)throw new Error('empty');
+    return blob;
+  }finally{URL.revokeObjectURL(url);}
 }
 
 // Upload photo to Supabase storage and return public URL
 async function uploadFVPhoto(file, empId){
-  const ext=file.name.split('.').pop()||'jpg';
-  const path=`field-visits/${empId}_${Date.now()}_${crypto.randomUUID()}.${ext}`;
-  const {error}=await wsClient().storage.from('employee-photos').upload(path,file,{contentType:file.type});
+  const path=`field-visits/${empId}_${Date.now()}_${crypto.randomUUID()}.jpg`;
+  const {error}=await wsClient().storage.from('employee-photos').upload(path,file,{contentType:'image/jpeg'});
   if(error)throw new Error('Photo upload failed: '+error.message);
   const {data:pub}=sb.storage.from('employee-photos').getPublicUrl(path);
   return pub.publicUrl;
@@ -337,7 +354,7 @@ function validateFieldVisit(){
   if(getType()!=='Field Visit'||nearBranch2)return null;
   const customer=document.getElementById('fv-customer')?.value.trim();
   const place=document.getElementById('fv-place')?.value.trim();
-  const photo=document.getElementById('fv-photo-input')?.files[0];
+  const photo=fvPhoto;
   if(!customer)return'Please enter the customer / client name.';
   if(!place)return'Please enter the visit location.';
   if(!photo)return'Please take a site photo for field visit.';
@@ -359,7 +376,7 @@ function locOkFn(pos){
   document.getElementById('loc-dist').textContent=distM+'m from main office';
   locOK=true;
 
-  checkSecondOffice();
+  showGeoTag();checkSecondOffice();
   checkBranchWarn(allowed);renderActionBtn();
 }
 
@@ -511,6 +528,7 @@ async function doPunchIn(){
   if(btn) btn.disabled=true;
 
   // Validate field visit fields before proceeding
+  if(fvPhotoJob)await fvPhotoJob;
   const fvErr=validateFieldVisit();
   if(fvErr){toast(fvErr,'error');if(btn)btn.disabled=false;return;}
 
@@ -527,7 +545,7 @@ async function doPunchIn(){
   }else if(type==='Field Visit'){
     const customer=document.getElementById('fv-customer').value.trim();
     const place=document.getElementById('fv-place').value.trim();
-    const photoFile=document.getElementById('fv-photo-input').files[0];
+    const photoFile=fvPhoto;
     // Upload photo
     if(btn)btn.textContent='Uploading photo…';
     try{ fvPhotoUrl=await uploadFVPhoto(photoFile,emp.emp_id); }
