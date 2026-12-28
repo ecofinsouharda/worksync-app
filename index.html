@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<meta name="theme-color" content="#ff7e5f">
+<meta name="theme-color" content="#0b4fc4">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -32,12 +32,7 @@
     background-repeat: no-repeat;
   }
 
-  /* BACKGROUND — landscape (desktop) when wider than tall */
-  @media (orientation: landscape), (min-width: 768px) {
-    .bg {
-      background-image: url('workloopbackground1920x1080.png');
-    }
-  }
+
 
   /* DARK OVERLAY */
   .overlay {
@@ -263,6 +258,34 @@
     font-size: 0.85rem;
     color: rgba(255,255,255,0.5);
     margin-top: 8px;
+  }
+  /* LIGHT LOOK to match the Workloop background pictures */
+  html, body { overflow: auto; }
+  .bg { background-position: right top; }
+  .overlay { display: none; }
+  .logo-wrap img { filter: none; }
+  .logo-text { color: #0b1f5c; text-shadow: none; font-size: 1.9rem; font-weight: 800; }
+  .app-tagline { color: #3f4f73; text-shadow: none; }
+  .card { background: rgba(255,255,255,0.94); border-color: #dbe6f7; padding: 28px 24px; margin-top: 28px; box-shadow: 0 12px 40px rgba(11,60,140,0.16); }
+  .card-title { color: #52617f; }
+  .btn-employee { background: #0b4fc4; box-shadow: 0 4px 16px rgba(11,79,196,0.28); }
+  .btn-employee:hover { background: #0a44aa; box-shadow: 0 6px 20px rgba(11,79,196,0.36); }
+  .btn-employee:active { box-shadow: 0 2px 8px rgba(11,79,196,0.28); }
+  .btn-admin, .btn-admin:hover { background: #fff; border-color: #b9cbea; color: #0b1f5c; }
+  .btn-admin:hover { background: #f2f7ff; }
+  .btn-admin .btn-icon { background: #e8f0fe; }
+  .btn-admin svg { stroke: #0b4fc4; }
+  .btn-label .sub { opacity: 0.9; }
+  .divider-line { background: #dbe3f0; }
+  .divider-text { color: #5d6b87; }
+  .container { min-height: calc(100vh - 56px); padding-top: max(72px, 17vw); }
+  .footer { color: #0b1f5c; background: rgba(255,255,255,0.9); border-radius: 99px; width: fit-content; max-width: 92%; margin: 0 auto 14px; padding: 6px 14px; font-size: 0.7rem; }
+
+  /* Wide screens: the picture has the logos on the left, so the buttons go on the right */
+  @media (min-aspect-ratio: 8/5) {
+    .bg { background-image: url('workloopbackground1920x1080.png'); background-position: left center; }
+    .container { width: 46%; margin-left: 54%; padding: 24px; }
+    .footer { margin-left: 77%; transform: translateX(-50%); max-width: 44%; }
   }
 </style>
 </head>
