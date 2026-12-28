@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0b4fc4">
+<meta name="robots" content="noindex">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>Branch Tablet</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js" onerror="alert('config.js is missing. Upload it to GitHub next to this page.')"></script>
+<style>
+  :root{--blue:#0b4fc4;--navy:#0b1f5c;--ink:#1d2943;--soft:#52617f;--line:#d5e0f2;--pale:#eef4fd;--red:#c62828;--green:#137a3f;}
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+  body{min-height:100vh;background:var(--pale);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;font-size:17px;-webkit-user-select:none;user-select:none;}
+  button,input{font:inherit;color:inherit;}
+  button{cursor:pointer;}
+  button:focus-visible,input:focus-visible{outline:3px solid #7fb0ff;outline-offset:2px;}
+  header{display:flex;align-items:center;justify-content:space-between;gap:20px;background:#fff;border-bottom:1px solid var(--line);padding:14px 26px;}
+  .brand{display:flex;align-items:center;gap:14px;min-width:0;}
+  .brand img{height:44px;max-width:170px;object-fit:contain;}
+  .brand b{display:block;color:var(--navy);font-size:1.15rem;line-height:1.25;}
+  .brand span,#date{color:var(--soft);font-size:.9rem;}
+  .when{text-align:right;white-space:nowrap;}
+  #clock{font-size:1.7rem;font-weight:700;color:var(--navy);font-variant-numeric:tabular-nums;line-height:1.2;}
+  #offline{display:none;background:var(--red);color:#fff;text-align:center;padding:10px;font-weight:600;}
+  main{max-width:1100px;margin:0 auto;padding:24px 26px 40px;}
+  .screen{display:none;} .screen.on{display:block;}
+  h1{font-size:1.45rem;color:var(--navy);margin-bottom:16px;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:12px;}
+  .person{display:flex;align-items:center;gap:13px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:13px 14px;min-height:78px;}
+  .person:active{background:#dfeafd;}
+  .face{width:50px;height:50px;border-radius:50%;background:#dce8fc;color:var(--blue);font-weight:700;font-size:1.2rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;}
+  .face img{width:100%;height:100%;object-fit:cover;}
+  .person b{display:block;font-size:1.02rem;line-height:1.25;overflow-wrap:anywhere;}
+  .state{font-size:.86rem;color:var(--soft);} .state.in{color:var(--green);font-weight:600;}
+  .panel{background:#fff;border:1px solid var(--line);border-radius:16px;max-width:430px;margin:0 auto;padding:26px;text-align:center;}
+  .panel h2{font-size:1.35rem;color:var(--navy);margin-bottom:4px;overflow-wrap:anywhere;}
+  .panel p{color:var(--soft);line-height:1.5;}
+  .dots{display:flex;justify-content:center;gap:16px;margin:20px 0 8px;}
+  .dots i{width:18px;height:18px;border-radius:50%;border:2px solid var(--blue);} .dots i.f{background:var(--blue);}
+  .msg{min-height:1.6em;color:var(--red);font-weight:600;margin:6px 0 12px;line-height:1.4;}
+  .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+  .pad button{height:66px;font-size:1.6rem;font-weight:600;background:var(--pale);border:1px solid var(--line);border-radius:12px;color:var(--navy);}
+  .pad button:active{background:#cfe0fb;} .pad .t{font-size:1rem;}
+  .link{background:none;border:0;color:var(--blue);font-weight:600;padding:14px;margin-top:8px;}
+  .big{width:100%;min-height:68px;border:0;border-radius:14px;font-size:1.3rem;font-weight:700;color:#fff;background:var(--blue);margin-top:16px;}
+  .big.out{background:var(--red);} .big:disabled{opacity:.55;}
+  input{width:100%;padding:14px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font-size:1.1rem;margin-top:6px;-webkit-user-select:text;user-select:text;}
+  label{display:block;text-align:left;font-weight:600;margin-top:16px;font-size:.95rem;}
+  video{width:220px;height:220px;object-fit:cover;border-radius:16px;background:#dce8fc;transform:scaleX(-1);margin:16px auto 6px;display:block;}
+  .small{font-size:.88rem;}
+  #done-title{font-size:1.7rem;} #done.panel{padding:40px 26px;}
+  #done-time{font-size:2.6rem;font-weight:700;color:var(--navy);margin:10px 0;font-variant-numeric:tabular-nums;}
+  @media(max-width:640px){header{padding:12px 16px;}main{padding:18px 14px 30px;}#clock{font-size:1.25rem;}.brand img{display:none;}.grid{grid-template-columns:1fr 1fr;gap:9px;}.person{flex-direction:column;text-align:center;gap:7px;}}
+  @media(max-height:700px){main{padding-top:14px;}.panel{padding:16px 22px;}.pad button{height:54px;}.dots{margin:10px 0 4px;}video{width:160px;height:160px;}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><img id="logo" alt="" style="display:none"><div style="min-width:0"><b id="company">Branch Attendance</b><span id="tab-name"></span></div></div>
+  <div class="when"><div id="clock"></div><div id="date"></div></div>
+</header>
+<div id="offline">No internet. Punching will work again when the connection is back.</div>
+<main>
+  <section class="screen" id="s-pair"><div class="panel">
+    <h2>Link this tablet</h2>
+    <p>In the Admin Console open Settings, then Branch Tablet, and press Add tablet. Type the code here.</p>
+    <input id="pair-code" autocomplete="off" autocapitalize="characters" maxlength="12" aria-label="Tablet code" placeholder="8-letter code" style="text-align:center;letter-spacing:.2em;margin-top:18px">
+    <div class="msg" id="pair-msg"></div><button class="big" id="pair-btn" style="margin-top:0">Link tablet</button>
+  </div></section>
+
+  <section class="screen" id="s-people"><h1>Tap your name</h1><div class="grid" id="grid"></div></section>
+
+  <section class="screen" id="s-pin"><div class="panel">
+    <h2 class="who"></h2><p>Enter your 4-digit PIN</p>
+    <div class="dots" id="dots"><i></i><i></i><i></i><i></i></div><div class="msg" id="pin-msg"></div>
+    <div class="pad" id="pad"></div>
+    <button class="link" id="forgot">Forgot PIN</button>
+  </div></section>
+
+  <section class="screen" id="s-set"><div class="panel">
+    <h2 class="who"></h2><p id="set-text"></p>
+    <label>Employee portal password<input id="set-pass" type="password" autocomplete="off"></label>
+    <label>New 4-digit PIN<input id="set-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+    <label>New PIN again<input id="set-pin2" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+    <div class="msg" id="set-msg" style="margin-top:12px"></div>
+    <button class="big" id="set-btn" style="margin-top:0">Save PIN</button><button class="link back">Back</button>
+  </div></section>
+
+  <section class="screen" id="s-act"><div class="panel">
+    <h2 class="who"></h2><p id="act-text"></p>
+    <video id="cam" autoplay playsinline muted></video><p class="small" id="cam-text"></p>
+    <div class="msg" id="act-msg"></div>
+    <button class="big" id="act-btn" style="margin-top:0"></button><button class="link back">Cancel</button>
+  </div></section>
+
+  <section class="screen" id="s-done"><div class="panel" id="done">
+    <h2 id="done-title"></h2><div id="done-time"></div><p id="done-text"></p><button class="link back">Back to names</button>
+  </div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const IST={timeZone:'Asia/Kolkata'};
+let sb=wsClient(),people=[],me=null,pin='',busy=false,stream=null,skew=0,idle=null,action='';
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){return null;}}
+const fmt=t=>new Intl.DateTimeFormat('en-IN',{...IST,hour:'2-digit',minute:'2-digit',hour12:true}).format(new Date(t));
+
+// The clock follows the server, so a wrong tablet clock does not confuse anyone
+function tick(){const n=new Date(Date.now()+skew);
+  $('clock').textContent=new Intl.DateTimeFormat('en-IN',{...IST,hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).format(n);
+  $('date').textContent=new Intl.DateTimeFormat('en-IN',{...IST,weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(n);}
+setInterval(tick,1000);tick();
+const net=()=>$('offline').style.display=navigator.onLine?'none':'block';
+addEventListener('online',()=>{net();home();});addEventListener('offline',net);net();
+
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));scrollTo(0,0);touch();}
+// Nobody's screen stays open: back to the names after 40 seconds without a touch
+function touch(){clearTimeout(idle);const on=document.querySelector('.screen.on')?.id;
+  if(on&&!['s-people','s-pair'].includes(on))idle=setTimeout(()=>busy?touch():home(),on==='s-done'?6000:40000);}
+addEventListener('pointerdown',touch);addEventListener('keydown',touch);
+
+function stopCam(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('cam').srcObject=null;}
+async function startCam(){
+  stopCam();$('cam').style.display='block';$('cam-text').textContent='Your photo is taken when you press the button.';
+  const forWho=me;
+  try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:640}},audio:false});
+    if(me!==forWho||!me){s.getTracks().forEach(t=>t.stop());return;}
+    stream=s;$('cam').srcObject=s;}
+  catch(e){$('cam').style.display='none';$('cam-text').textContent='The camera is not available. You can still punch, and it will be recorded without a photo.';}
+}
+function snap(){const v=$('cam');if(!stream||!v.videoWidth)return null;
+  const c=document.createElement('canvas'),z=Math.min(v.videoWidth,v.videoHeight);c.width=c.height=280;
+  c.getContext('2d').drawImage(v,(v.videoWidth-z)/2,(v.videoHeight-z)/2,z,z,0,0,280,280);
+  return c.toDataURL('image/jpeg',.6);}
+
+function forget(){store('ws_tablet_key',null);me=null;stopCam();$('tab-name').textContent='';show('s-pair');}
+function problem(e){if((e?.message||'').includes('tablet_not_linked')){forget();$('pair-msg').textContent='This tablet is no longer linked. Ask the admin for a new code.';return '';}
+  return navigator.onLine?'Could not connect. Please try again.':'No internet. Please try again.';}
+function why(r){return{wrong:`Wrong. ${r.left} ${r.left===1?'try':'tries'} left.`,locked:`Too many wrong tries. Try again in ${r.minutes} minute${+r.minutes===1?'':'s'}.`,
+  weak:'Choose 4 numbers that are harder to guess.',no_password:'No portal password is set. Ask the admin to set your PIN.',no_pin:'No PIN is set yet.',
+  already_in:'You have already punched in today.',already_out:'You have already punched out today.',not_in:'There is no punch in for today.'}[r.error]||'Something went wrong. Ask the admin.';}
+
+async function load(){
+  const {data,error}=await sb.rpc('tablet_people');
+  if(error){const m=problem(error);if(m&&!people.length)$('grid').textContent=m;return false;}
+  skew=new Date(data.now)-Date.now();people=data.people;$('tab-name').textContent=data.tablet;draw();return true;
+}
+function face(p){const f=document.createElement('span');f.className='face';f.textContent=(p.name||'?').charAt(0).toUpperCase();
+  if(p.photo_url){const i=new Image();i.alt='';i.onload=()=>{f.textContent='';f.append(i);};i.src=p.photo_url.startsWith('http')?p.photo_url:WS_URL+'/storage/v1/object/public/employee-photos/'+p.photo_url;}
+  return f;}
+function draw(){
+  const g=$('grid');g.textContent='';
+  if(!people.length){g.textContent='No active employees found.';return;}
+  for(const p of people){const b=document.createElement('button'),t=document.createElement('span'),n=document.createElement('b'),s=document.createElement('span');
+    b.className='person';n.textContent=p.name;s.className='state '+p.state;s.textContent={none:'Not punched in',in:'Punched in',done:'Done for today'}[p.state];
+    t.append(n,s);b.append(face(p),t);b.onclick=()=>pick(p);g.append(b);}
+}
+function home(){if(busy)return;me=null;pin='';stopCam();['set-pass','set-pin','set-pin2'].forEach(i=>$(i).value='');
+  if(!store('ws_tablet_key')){show('s-pair');return;}show('s-people');load();}
+function pick(p){me=p;pin='';document.querySelectorAll('.who').forEach(e=>e.textContent=p.name);$('pin-msg').textContent='';dots();if(p.has_pin)return show('s-pin');
+  // the admin may have set a PIN since the list was loaded
+  load().then(ok=>{if(!ok||me!==p)return;p.has_pin=people.find(x=>x.emp_id===p.emp_id)?.has_pin;p.has_pin?show('s-pin'):openSet(true);});}
+function dots(){[...$('dots').children].forEach((d,i)=>d.classList.toggle('f',i<pin.length));}
+
+for(const k of['1','2','3','4','5','6','7','8','9','Back','0','Clear']){const b=document.createElement('button');b.textContent=k;if(k.length>1)b.className='t';b.onclick=()=>key(k);$('pad').append(b);}
+addEventListener('keydown',e=>{if($('s-pin').classList.contains('on')&&/^[0-9]$/.test(e.key))key(e.key);});
+async function key(k){
+  if(busy)return;if(k==='Back')return home();
+  $('pin-msg').textContent='';if(k==='Clear'){pin='';return dots();}
+  if(pin.length<4)pin+=k;dots();if(pin.length<4)return;
+  busy=true;const {data,error}=await sb.rpc('tablet_enter',{p_emp_id:me.emp_id,p_pin:pin});busy=false;
+  if(error||data.error){pin='';dots();$('pin-msg').textContent=error?problem(error):why(data);return;}
+  if(data.out_time)return done('Attendance complete',data.out_time,`Punched in at ${fmt(data.in_time)} and out at ${fmt(data.out_time)}.`);
+  action=data.in_time?'out':'in';$('act-msg').textContent='';
+  $('act-text').textContent=data.in_time?`You punched in at ${fmt(data.in_time)}.`:'You have not punched in today.';
+  $('act-btn').textContent=action==='in'?'Punch IN':'Punch OUT';$('act-btn').className='big '+action;$('act-btn').disabled=false;
+  show('s-act');startCam();
+}
+$('act-btn').onclick=async()=>{
+  if(busy)return;busy=true;$('act-btn').disabled=true;$('act-msg').textContent='';
+  const {data,error}=await sb.rpc('tablet_punch',{p_emp_id:me.emp_id,p_pin:pin,p_action:action,p_photo:snap()});
+  busy=false;$('act-btn').disabled=false;
+  if(error||data.error){$('act-msg').textContent=error?problem(error):why(data);return;}
+  const n=me.name;stopCam();
+  if(action==='in')done('Punched IN',data.in_time,`${n}, your status is ${data.status}.`);
+  else done('Punched OUT',data.out_time,`${n}, ${Number(data.hours).toFixed(2)} hours recorded today.`);
+};
+function done(t,time,text){$('done-title').textContent=t;$('done-time').textContent=fmt(time);$('done-text').textContent=text;pin='';show('s-done');}
+
+function openSet(first){$('set-text').textContent=first?'First time here? Choose a PIN for this tablet.':'Choose a new PIN. Your portal password is needed once.';$('set-msg').textContent='';show('s-set');}
+$('forgot').onclick=()=>{if(!busy)openSet(false);};
+$('set-btn').onclick=async()=>{
+  if(busy)return;const a=$('set-pin').value,m=$('set-msg');m.textContent='';
+  if(!$('set-pass').value)return m.textContent='Enter your employee portal password.';
+  if(!/^\d{4}$/.test(a))return m.textContent='The PIN must be 4 numbers.';
+  if(a!==$('set-pin2').value)return m.textContent='The two PINs are not the same.';
+  busy=true;$('set-btn').disabled=true;const {data,error}=await sb.rpc('tablet_set_pin',{p_emp_id:me.emp_id,p_password:$('set-pass').value,p_pin:a});busy=false;$('set-btn').disabled=false;
+  if(error||data.error)return m.textContent=error?problem(error):why(data);
+  ['set-pass','set-pin','set-pin2'].forEach(i=>$(i).value='');me.has_pin=true;pick(me);
+};
+$('pair-btn').onclick=async()=>{
+  if(busy)return;busy=true;$('pair-btn').disabled=true;const {data,error}=await wsClient().rpc('tablet_pair',{p_code:$('pair-code').value});busy=false;$('pair-btn').disabled=false;
+  if(error)return $('pair-msg').textContent='Could not connect. Please try again.';
+  if(!data)return $('pair-msg').textContent='That code is wrong or has expired. Make a new one in the Admin Console.';
+  store('ws_tablet_key',data.key);sb=wsClient({'x-tablet-key':data.key});$('pair-code').value='';$('pair-msg').textContent='';home();
+};
+document.querySelectorAll('.back').forEach(b=>b.onclick=home);
+
+// Keep the screen awake while the page is open
+async function awake(){try{await navigator.wakeLock?.request('screen');}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){awake();if($('s-people').classList.contains('on'))load();}else if(!busy&&me)home();});
+setInterval(()=>{if($('s-people').classList.contains('on')&&!document.hidden)load();},60000);
+async function brand(){const {data}=await wsClient().from('settings').select('key,value').in('key',['CompanyName','LogoUrl']);
+  for(const r of data||[]){if(r.key==='CompanyName'&&r.value){$('company').textContent=r.value;document.title=r.value+' - Tablet';}
+    if(r.key==='LogoUrl'&&r.value){$('logo').onload=()=>$('logo').style.display='block';$('logo').src=r.value;}}}
+const k0=store('ws_tablet_key');if(k0)sb=wsClient({'x-tablet-key':k0});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+brand().catch(()=>{});awake();home();
+</script>
+</body>
+</html>
