@@ -23,13 +23,13 @@
   ],
   "screenshots": [
     {
-      "src": "worksyncbackground916.png",
+      "src": "workloopbackground916.png",
       "sizes": "1080x1920",
       "type": "image/png",
       "form_factor": "narrow"
     },
     {
-      "src": "worksyncbackground1920x1080.png",
+      "src": "workloopbackground1920x1080.png",
       "sizes": "1920x1080",
       "type": "image/png",
       "form_factor": "wide"
