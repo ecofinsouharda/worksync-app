@@ -473,6 +473,7 @@ async function editEmployee(empId){
     <div class="form-row"><label>Monthly Salary (₹)</label><input type="number" id="ee-salary" value="${e.monthly_salary||0}"></div>
     <div class="form-row"><label>Photo (filename or URL)</label><input id="ee-photo" value="${esc(e.photo_url)}"></div>
     <div class="form-row"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="ee-admin" ${e.is_admin?'checked':''} ${e.emp_id===adminData.emp_id?'disabled':''}> Can open the Admin Console</label></div>
+    <div class="form-row"><label>New tablet PIN (4 numbers)</label><input id="ee-pin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Leave empty to keep the present PIN"></div>
     <div class="modal-actions">
       <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" onclick="saveEmployee(${arg(empId)})">Save</button>
@@ -487,6 +488,12 @@ async function saveEmployee(empId){
   const photo=document.getElementById('ee-photo').value.trim();
   const errEl=document.getElementById('ee-err');errEl.style.display='none';
   if(!name||!username){errEl.textContent='Name and username required.';errEl.style.display='block';return;}
+  const tpin=document.getElementById('ee-pin').value.trim();
+  if(tpin){
+    if(!/^\d{4}$/.test(tpin)){errEl.textContent='The tablet PIN must be 4 numbers.';errEl.style.display='block';return;}
+    const {error:pe}=await sb.rpc('admin_set_tablet_pin',{p_emp_id:empId,p_pin:tpin});
+    if(pe){errEl.textContent='Tablet PIN not saved: '+pe.message;errEl.style.display='block';return;}
+  }
   const {error}=await sb.from('employees').update({name,username,designation:desig||null,phone:phone||null,monthly_salary:salary,photo_url:photo||null,is_admin:document.getElementById('ee-admin').checked}).eq('emp_id',empId);
   if(error){errEl.textContent=error.message;errEl.style.display='block';return;}
   closeModal();toast(`${name} updated`,'success');renderEmployees();
@@ -653,6 +660,7 @@ async function loadAtt(){
     <td style="white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis;font-size:.8rem;color:#6b7280" title="${esc(fvDetails||'')}">${esc(fvDetails||'—')}</td>
     <td style="white-space:nowrap">
       ${fvPhoto?`<button class="btn btn-outline btn-sm" onclick="viewFVPhoto(${arg(fvPhoto)})">Photo</button>`:''}
+      ${/(IN|OUT) on tablet: /.test(r.remarks||'')?`<button class="btn btn-outline btn-sm" onclick="viewTabletPhotos('${r.id}')">Photo</button>`:''}
       ${r.in_lat!=null&&r.in_long!=null?`<a class="btn btn-outline btn-sm" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${Number(r.in_lat)},${Number(r.in_long)}">Map</a>`:''}
       <button class="btn btn-outline btn-sm" onclick="editAtt('${r.id}')">Edit</button>
       <button class="btn btn-danger btn-sm" onclick="deleteAtt('${r.id}','${r.date}',${arg(r.emp_id)})">Del</button>
@@ -758,6 +766,13 @@ function viewFVPhoto(url){
       <button class="btn btn-outline" onclick="closeModal()">Close</button>
     </div>
   </div>`);
+}
+async function viewTabletPhotos(id){
+  const {data,error}=await sb.from('tablet_photos').select('kind,image,taken_at').eq('attendance_id',id).order('taken_at');
+  if(error){toast('Could not load the photo: '+error.message,'error');return;}
+  showModal(`<div class="modal" style="max-width:640px;text-align:center"><h3 style="margin-bottom:14px">Tablet Photos</h3>
+    ${data.length?`<div style="display:flex;gap:16px;justify-content:center;flex-wrap:wrap">${data.map(p=>`<div><img src="${esc(p.image)}" style="width:240px;max-width:100%;border-radius:10px" alt="Photo at punch ${esc(p.kind)}"><div style="margin-top:6px;font-weight:600">${esc(p.kind)} ${fmtTime(p.taken_at)}</div></div>`).join('')}</div>`:'<p>No photo is stored for this punch. Photos are kept for 60 days.</p>'}
+    <div class="modal-actions" style="justify-content:center;margin-top:14px"><button class="btn btn-outline" onclick="closeModal()">Close</button></div></div>`);
 }
 function exportCSV(){
   if(!attData.length){toast('No data','error');return;}
@@ -1400,6 +1415,16 @@ async function renderSettings(){
     <button class="btn btn-primary" style="margin-top:14px" onclick="saveBranch2Settings()">Save Second Office</button>
   </div>
   <div class="card" style="max-width:560px">
+    <div class="card-title">Branch Tablet</div>
+    <div class="alert alert-info" style="margin-bottom:14px;font-size:.82rem">
+      Staff who cannot use their phone can punch on a tablet kept in the branch. Each person taps their name, enters a PIN and a photo is taken.
+    </div>
+    <div id="tablet-list" style="margin-bottom:14px;font-size:.88rem">Loading…</div>
+    <div class="form-row"><label>Name for the new tablet</label><input id="tab-new" maxlength="40" placeholder="e.g. Main Branch"></div>
+    <button class="btn btn-primary" onclick="addTablet()">Add tablet</button>
+    <div id="tab-code"></div>
+  </div>
+  <div class="card" style="max-width:560px">
     <div class="card-title">Attendance Timing</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
       <div class="form-row"><label>Office IN Time</label><input type="time" id="s-in" value="${s.OfficeInTime||'09:30'}"></div>
@@ -1437,6 +1462,7 @@ async function renderSettings(){
   </div>`);
 
   const lat=parseFloat(s.OfficeLat||12.9716),lng=parseFloat(s.OfficeLong||77.5946),rad=parseInt(s.AllowedRadiusMeters||100);
+  loadTablets();
   const map=L.map('map-preview').setView([lat,lng],16);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
   const marker=L.marker([lat,lng],{draggable:true}).addTo(map);
@@ -1487,6 +1513,30 @@ async function saveSettings(){
   toast('Main office settings saved!','success');
 }
 
+async function loadTablets(){
+  const {data,error}=await sb.from('tablets').select('id,name,linked_at,last_used,pair_expires').order('created_at');
+  const el=document.getElementById('tablet-list');if(!el)return;
+  if(error){el.textContent='Not ready yet. Run TABLET_ADD.sql in Supabase first. ('+error.message+')';return;}
+  const when=t=>fmtDate(new Intl.DateTimeFormat('en-CA',IST).format(new Date(t)))+', '+fmtTime(t);
+  el.innerHTML=data.length?data.map(t=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #e5e7eb">
+    <div><strong>${esc(t.name)}</strong><div style="color:#6b7280;font-size:.82rem">${!t.linked_at?(new Date(t.pair_expires)>new Date()?'Waiting for the code to be typed on the tablet':'Code expired. Remove it and add again'):t.last_used?'Last punch '+when(t.last_used):'Linked, not used yet'}</div></div>
+    <button class="btn btn-danger btn-sm" onclick="removeTablet('${t.id}',${arg(t.name)})">Remove</button></div>`).join(''):'No tablet added yet.';
+}
+async function addTablet(){
+  const name=document.getElementById('tab-new').value.trim();
+  if(!name){toast('Type a name for the tablet first','error');return;}
+  const {data,error}=await sb.rpc('admin_add_tablet',{p_name:name});
+  if(error){toast('Not added: '+error.message,'error',6000);return;}
+  document.getElementById('tab-new').value='';
+  document.getElementById('tab-code').innerHTML=`<div class="alert alert-success" style="margin-top:14px">On the tablet, open <strong>${esc(SITE_BASE+'/tablet.html')}</strong> and type this code:
+    <div style="font-size:1.7rem;font-weight:700;letter-spacing:.15em;margin:8px 0">${esc(data.slice(0,4)+' '+data.slice(4))}</div>It works once, for 30 minutes.</div>`;
+  loadTablets();
+}
+async function removeTablet(id,name){
+  if(!confirm(`Remove ${name}? Nobody will be able to punch on it until it is linked again.`))return;
+  if(!await saved(sb.from('tablets').delete().eq('id',id)))return;
+  document.getElementById('tab-code').innerHTML='';toast('Tablet removed','success');loadTablets();
+}
 function toggleBranch2(){
   const enabled=document.getElementById('s-branch2-enabled').checked;
   document.getElementById('branch2-fields').style.display=enabled?'block':'none';
