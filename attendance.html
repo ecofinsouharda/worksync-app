@@ -193,6 +193,7 @@
     <div class="loc-row">
       <div class="loc-dot red" id="loc-dot"></div>
       <div><div class="loc-text" id="loc-text">Getting your location…</div><div class="loc-dist" id="loc-dist"></div></div>
+      <button type="button" id="loc-again" onclick="startLoc()" style="margin-left:auto;flex-shrink:0;padding:9px 12px;border:1px solid var(--border);border-radius:9px;background:#fff;font:inherit;font-size:.82rem;font-weight:600;color:var(--text-2);cursor:pointer">Check again</button>
     </div>
   </div>
 
@@ -250,6 +251,7 @@ let emp=null,settings={},todayRec=null,punchTypes=[];
 let userLat=null,userLng=null,distM=null,locOK=false;
 
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&emp&&!todayRec?.out_time)startLoc();});
 window.addEventListener('online',()=>document.getElementById('offline-banner').style.display='none');
 window.addEventListener('offline',()=>document.getElementById('offline-banner').style.display='block');
 if(!navigator.onLine) document.getElementById('offline-banner').style.display='block';
@@ -258,7 +260,9 @@ function todayStr(){return new Intl.DateTimeFormat('en-CA',IST).format(new Date(
 function fmtTime(ts){if(!ts)return'—';return new Intl.DateTimeFormat('en-IN',{...IST,hour:'2-digit',minute:'2-digit',hour12:true}).format(new Date(ts));}
 function haversine(la1,lo1,la2,lo2){const R=6371000,dL=(la2-la1)*Math.PI/180,dO=(lo2-lo1)*Math.PI/180;const a=Math.sin(dL/2)**2+Math.cos(la1*Math.PI/180)*Math.cos(la2*Math.PI/180)*Math.sin(dO/2)**2;return Math.round(R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a)));}
 function toast(msg,type='',dur=3000){const el=document.getElementById('toast');el.textContent=msg;el.className='show '+(type||'');clearTimeout(el._t);el._t=setTimeout(()=>el.className='',dur);}
-function getType(){return document.querySelector('input[name="att-type"]:checked')?.value||punchTypes[0]||'At Branch';}
+// The second office is a choice of its own on the screen, and is saved as a Field Visit
+function atB2(){return document.querySelector('input[name="att-type"]:checked')?.value==='@second-office';}
+function getType(){return atB2()?'Field Visit':document.querySelector('input[name="att-type"]:checked')?.value||punchTypes[0]||'At Branch';}
 
 function startClock(){
   const tick=()=>{const n=new Date();
@@ -289,7 +293,14 @@ function renderTypeList(){
       <input type="radio" name="att-type" value="${t}" ${i===0?'checked':''}>
       <span class="opt-label">${t}</span>
     </label>`).join('');
+  if(hasB2()){
+    const el=document.createElement('label');el.className='radio-opt';
+    el.innerHTML='<input type="radio" name="att-type" value="@second-office"><span class="opt-label"></span>';
+    el.querySelector('.opt-label').textContent=secondOfficeName();
+    list.insertBefore(el,list.children[1]||null); // just below At Branch
+  }
   document.querySelectorAll('input[name="att-type"]').forEach(r=>r.addEventListener('change',()=>{
+    typeChosen=true;
     checkBranchWarn(parseInt(settings.AllowedRadiusMeters||100));
     toggleFieldVisitCard();
   }));
@@ -301,7 +312,7 @@ function toggleFieldVisitCard(){
   const type=getType();
   const fvCard=document.getElementById('fv-card');
   if(!fvCard)return;
-  fvCard.style.display=(type==='Field Visit'&&!nearBranch2&&!todayRec)?'block':'none';
+  fvCard.style.display=(type==='Field Visit'&&!atB2()&&!nearBranch2&&!todayRec)?'block':'none';
 }
 
 // Field visit photo. The picture shown in the preview is exactly the one that gets uploaded.
@@ -363,6 +374,7 @@ function validateFieldVisit(){
 
 // LOCATION
 function startLoc(){
+  document.getElementById('loc-text').textContent='Getting your location…';
   if(!navigator.geolocation){locFail('Geolocation not supported by this browser');return;}
   navigator.geolocation.getCurrentPosition(locOkFn,()=>locFail('Location denied. Please allow GPS and reload.'),{enableHighAccuracy:true,timeout:15000});
 }
@@ -381,15 +393,18 @@ function locOkFn(pos){
 }
 
 // Second office: inside its radius, Field Visit needs no customer, place or photo
-let nearBranch2=false;
+let nearBranch2=false,distB2=null,typeChosen=false;
+function hasB2(){return settings.Branch2Enabled==='true'&&!isNaN(parseFloat(settings.Branch2Lat))&&!isNaN(parseFloat(settings.Branch2Long));}
+function radiusB2(){return parseInt(settings.Branch2RadiusMeters)||50;}
 function secondOfficeName(){return settings.Branch2Name||'Second Office';}
 function checkSecondOffice(){
   nearBranch2=false;
-  const lat=parseFloat(settings.Branch2Lat),lng=parseFloat(settings.Branch2Long);
-  if(settings.Branch2Enabled!=='true'||isNaN(lat)||isNaN(lng))return;
-  const dist=haversine(userLat,userLng,lat,lng);
-  nearBranch2=dist<=(parseInt(settings.Branch2RadiusMeters)||50);
-  document.getElementById('loc-dist').textContent=`${distM}m from main office · ${dist}m from ${secondOfficeName()}`;
+  if(!hasB2())return;
+  distB2=haversine(userLat,userLng,parseFloat(settings.Branch2Lat),parseFloat(settings.Branch2Long));
+  nearBranch2=distB2<=radiusB2();
+  document.getElementById('loc-dist').textContent=`${distM}m from main office · ${distB2}m from ${secondOfficeName()}`;
+  // Standing at the second office: choose it for the employee, unless they already chose something
+  if(nearBranch2&&!typeChosen&&distM>parseInt(settings.AllowedRadiusMeters||100))document.querySelector('input[value="@second-office"]').checked=true;
   toggleFieldVisitCard();
 }
 function locFail(msg){
@@ -408,6 +423,9 @@ function checkBranchWarn(allowed){
   if(!locOK){
     // GPS not yet available — show warning for all types
     w.innerHTML=`<div class="alert alert-warn">GPS is required for ${action}. Please allow location access and reload the page.</div>`;
+  } else if(atB2() && !nearBranch2){
+    w.innerHTML='<div class="alert alert-danger"></div>';
+    w.firstChild.textContent=`You are ${distB2}m from ${secondOfficeName()}. You must be within ${radiusB2()}m. When you are there, tap Check again.`;
   } else if(t==='At Branch' && distM>allowed){
     // GPS available but too far for branch
     w.innerHTML=`<div class="alert alert-danger">You are <strong>${distM}m</strong> away. "At Branch" requires you within <strong>${allowed}m</strong> of the office.</div>`;
@@ -425,6 +443,7 @@ function checkBranchWarn(allowed){
 // For other types: GPS needed but no radius restriction.
 function isActionBlocked(){
   if(!locOK) return true;
+  if(atB2()) return !nearBranch2;
   const t=getType();
   if(t==='At Branch'){
     const allowed=parseInt(settings.AllowedRadiusMeters||100);
@@ -465,13 +484,14 @@ function renderTodayCard(){
   const sc={'On Time':'green','Late':'yellow','Early Leave':'orange','Absent':'red'};
   let rows=`
     <div class="status-row"><span class="sr-key">Punch IN</span><span class="sr-val">${fmtTime(r.in_time)}</span></div>
-    <div class="status-row"><span class="sr-key">IN Type</span><span class="sr-val">${r.attendance_type||'—'}</span></div>`;
+    <div class="status-row"><span class="sr-key">IN Type</span><span class="sr-val" id="in-type-val"></span></div>`;
   if(r.out_time) rows+=`
     <div class="status-row"><span class="sr-key">Punch OUT</span><span class="sr-val">${fmtTime(r.out_time)}</span></div>
     <div class="status-row"><span class="sr-key">OUT Type</span><span class="sr-val">${r.out_type||'—'}</span></div>
     <div class="status-row"><span class="sr-key">Hours worked</span><span class="sr-val" style="font-weight:700;background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">${Number(r.hours_worked).toFixed(2)}h</span></div>`;
   rows+=`<div class="status-row"><span class="sr-key">Status</span><span class="sr-val"><span class="tag tag-${sc[r.status]||'yellow'}">${r.status||'—'}</span></span></div>`;
   document.getElementById('today-rows').innerHTML=rows;
+  document.getElementById('in-type-val').textContent=(r.remarks||'').startsWith('At '+secondOfficeName())?secondOfficeName():r.attendance_type||'—';
   document.getElementById('today-card').style.display='block';
 }
 
@@ -592,7 +612,8 @@ async function doPunchOut(){
     out_time:now.toISOString(),hours_worked,out_type:type,
     out_lat:locOK?userLat:null,out_long:locOK?userLng:null,
     out_distance_meters:locOK?distM:null,
-    status,remarks:remarks||todayRec.remarks||null
+    // keep the visit details and photo saved at Punch IN
+    status,remarks:[todayRec.remarks,type==='Field Visit'&&nearBranch2?`OUT at ${secondOfficeName()}`:'',remarks].filter(Boolean).join(' | ')||null
   }).eq('id',todayRec.id);
   if(error){toast('Error: '+error.message,'error');if(btn)btn.disabled=false;return;}
   await loadToday();
