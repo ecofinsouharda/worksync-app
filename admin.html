@@ -1230,6 +1230,15 @@ async function renderHolidays(year){
         ${hols.length?'<button class="btn btn-primary btn-sm" onclick="downloadHolidayList(\'pdf\',this)">PDF</button><button class="btn btn-primary btn-sm" onclick="downloadHolidayList(\'word\',this)">Word</button><button class="btn btn-outline btn-sm" onclick="exportHolidaysCSV()">Export CSV</button>':''}
       </div>
     </div>
+    <div style="display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:12px 14px;margin-bottom:14px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;font-size:.86rem">
+      <strong>Calendar ${shown}</strong>
+      <select id="cal-what" aria-label="Which calendar" onchange="document.getElementById('cal-staff-row').style.visibility=this.value==='year'?'hidden':''">
+        <option value="year">Whole year on 1 page</option><option value="all">Every month, 12 pages</option>
+        ${Array.from({length:12},(_,i)=>`<option value="${i}">${new Date(2027,i,1).toLocaleString('en-IN',{month:'long'})} only</option>`).join('')}
+      </select>
+      <label id="cal-staff-row" style="display:flex;align-items:center;gap:7px;cursor:pointer;visibility:hidden"><input type="checkbox" id="cal-staff"> Show approved staff leave</label>
+      <button class="btn btn-primary btn-sm" style="margin-left:auto" onclick="downloadCalendar(this)">Download calendar PDF</button>
+    </div>
     <div class="tbl-wrap"><table>
       <thead><tr><th>Date</th><th>Day</th><th>Name</th><th>Type</th><th>Action</th></tr></thead>
       <tbody>${rows||'<tr class="empty-row"><td colspan="5">No holidays added for ${shown}</td></tr>'}</tbody>
@@ -1380,16 +1389,116 @@ function holidaySheetKn(){
     p.rows=p.src.map((x,i)=>{const n=kannadaName(x.name);if(!n)s.missing++;return[String(i+1),x.date.slice(2).split('-').reverse().join('.'),D[new Date(x.date+'T00:00:00').getDay()],n||x.name.trim()];});}
   return s;
 }
-// Kannada letters join together, which the PDF maker cannot do. The browser can, so each page is drawn as a 300 dpi picture.
-async function holidayPDFKn(s,logo){
+async function sheetFonts(){
   if(!document.getElementById('kn-font')){const l=document.createElement('link');l.id='kn-font';l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family=Noto+Sans+Kannada:wght@400;700&display=swap';
     await new Promise(ok=>{l.onload=l.onerror=ok;document.head.appendChild(l);setTimeout(ok,6000);});}
   await Promise.race([Promise.all(['400','700'].map(w=>document.fonts.load(w+' 40px "Noto Sans Kannada"','ಕನ್ನಡ 2027'))).catch(()=>{}),new Promise(ok=>setTimeout(ok,8000))]);
+}
+const sheetFont=(g,pt,b)=>g.font=`${b?700:400} ${pt*.3528}px Arial,"Noto Sans Kannada","Nirmala UI","Kannada Sangam MN",sans-serif`;
+const sheetWrap=(g,t,w)=>{const out=[];let l='';for(const x of t.split(/\s+/)){const n=l?l+' '+x:x;if(l&&g.measureText(n).width>w){out.push(l);l=x;}else l=n;}out.push(l);return out;};
+
+// ── Calendar to print: the whole year on one page, or one page for each month ──
+async function downloadCalendar(btn){
+  const label=btn.textContent;btn.disabled=true;btn.textContent='Preparing…';
+  try{
+    const year=holYear||+monthIST().slice(0,4),what=document.getElementById('cal-what').value,kn=holLang==='kn',staff={};let missing=0;
+    const days={};window._hols.filter(x=>+x.date.slice(0,4)===year).forEach(x=>{const n=kn?kannadaName(x.name):x.name.trim();if(!n)missing++;days[x.date]={name:n||x.name.trim(),r:x.holiday_type==='restricted'};});
+    if(what!=='year'&&document.getElementById('cal-staff').checked){
+      const [l,e]=await Promise.all([sb.from('leaves').select('date,emp_id,reason').eq('status','Approved').gte('date',year+'-01-01').lte('date',year+'-12-31').order('date'),sb.from('employees').select('emp_id,name')]);
+      if(l.error||e.error)throw new Error('Could not load staff leave: '+(l.error||e.error).message);
+      if(l.data.length>=1000)throw new Error('There are too many leave records to show. Please ask for this limit to be extended.');
+      const names=Object.fromEntries(e.data.map(x=>[x.emp_id,x.name]));
+      l.data.filter(x=>!isAutoLeave(x)).forEach(x=>(staff[x.date]=staff[x.date]||[]).push(names[x.emp_id]||x.emp_id));
+    }
+    const logo=await sheetLogo();let pic=null;if(logo){pic=new Image();pic.src=logo.data;await pic.decode();}
+    await sheetFonts();if(!window.jspdf)await loadScript('https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js');
+    const T=kn?{months:['ಜನವರಿ','ಫೆಬ್ರವರಿ','ಮಾರ್ಚ್','ಏಪ್ರಿಲ್','ಮೇ','ಜೂನ್','ಜುಲೈ','ಆಗಸ್ಟ್','ಸೆಪ್ಟೆಂಬರ್','ಅಕ್ಟೋಬರ್','ನವೆಂಬರ್','ಡಿಸೆಂಬರ್'],days:['ಭಾನುವಾರ','ಸೋಮವಾರ','ಮಂಗಳವಾರ','ಬುಧವಾರ','ಗುರುವಾರ','ಶುಕ್ರವಾರ','ಶನಿವಾರ'],short:['ಭಾ','ಸೋ','ಮಂ','ಬು','ಗು','ಶು','ಶ'],title:year+'ನೇ ಸಾಲಿನ ಕ್ಯಾಲೆಂಡರ್',g:'ಸಾರ್ವತ್ರಿಕ ರಜೆ',r:'ಪರಿಮಿತ ರಜೆ',sat:'ರಜಾ ಶನಿವಾರ',staff:'ನೌಕರರ ರಜೆ'}
+      :{months:Array.from({length:12},(_,i)=>new Date(2027,i,1).toLocaleString('en-IN',{month:'long'})),days:['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],short:['Su','Mo','Tu','We','Th','Fr','Sa'],title:'Calendar '+year,g:'General holiday',r:'Restricted holiday',sat:'Saturday off',staff:'Staff on leave'};
+    const c={year,days,staff,T,company:(kn&&settings.CompanyNameKn)||settings.CompanyName||'',logo,pic,offSat:{'2nd':[2],'4th':[4],both:[2,4]}[settings.OffSaturdays]||[]};
+    const land=what!=='year',months=what==='year'?[0]:what==='all'?[...Array(12).keys()]:[+what],PW=land?297:210,PH=land?210:297,K=300/25.4;
+    const doc=new jspdf.jsPDF({unit:'mm',format:'a4',orientation:land?'landscape':'portrait',compress:true});
+    const cv=document.createElement('canvas');cv.width=Math.round(PW*K);cv.height=Math.round(PH*K);const g=cv.getContext('2d');g.scale(K,K);g.textBaseline='middle';
+    for(const [i,m] of months.entries()){
+      if(i)doc.addPage();g.fillStyle='#fff';g.fillRect(0,0,PW,PH);land?drawMonth(g,c,m):drawYear(g,c);
+      doc.addImage(cv.toDataURL('image/png'),'PNG',0,0,PW,PH,undefined,'FAST');
+      if(what==='all'){btn.textContent=`Page ${i+1} of 12…`;await new Promise(ok=>setTimeout(ok));}
+    }
+    cv.width=cv.height=0;
+    doc.save(`Calendar ${year}${what==='all'?' Monthly':land?' '+new Date(2027,+what,1).toLocaleString('en-IN',{month:'long'}):''}${kn?' Kannada':''}.pdf`);
+    toast(missing?`Downloaded. ${missing} holiday name${missing===1?' is':'s are'} in English. Click Kannada names to add ${missing===1?'it':'them'}.`:'Calendar downloaded',missing?'error':'success',missing?8000:3500);
+  }catch(e){toast(e.message||'Could not make the calendar','error',7000);}
+  btn.disabled=false;btn.textContent=label;
+}
+const CAL={g:['#137A3F','#DDF1E4'],r:['#A85508','#FCE9CF'],sun:'#C62828',ink:'#1D2943',navy:'#0B1F5C',line:'#C3CDDC'};
+function calInfo(c,m,d){
+  const iso=`${c.year}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`,wd=new Date(c.year,m,d).getDay(),nth=Math.ceil(d/7);
+  return {h:c.days[iso],staff:c.staff[iso]||[],wd,off:wd===6&&c.offSat.includes(nth)};
+}
+function calLegend(g,c,x,y,staff){
+  g.textAlign='left';sheetFont(g,9.5);
+  for(const [t,f] of [[c.T.g,CAL.g[1]],[c.T.r,CAL.r[1]],...(c.offSat.length?[[c.T.sat,'#E8ECF3']]:[]),...(staff?[[c.T.staff,null]]:[])]){
+    if(f){g.fillStyle=f;g.fillRect(x,y-2,6,4);g.strokeStyle=CAL.line;g.lineWidth=.2;g.strokeRect(x,y-2,6,4);}else{g.fillStyle='#0B4FC4';g.beginPath();g.arc(x+4.5,y,1,0,7);g.fill();}
+    g.fillStyle=CAL.ink;g.fillText(t,x+8,y);x+=g.measureText(t).width+16;}
+}
+function drawYear(g,c){
+  const M=11,W=210-2*M;let y=M;
+  if(c.pic){const k=Math.min(1,16/c.logo.h),w=c.logo.w*k,hh=c.logo.h*k;g.drawImage(c.pic,105-w/2,y,w,hh);y+=hh+4.5;}else y+=3;
+  g.textAlign='center';g.fillStyle=CAL.navy;if(c.company){sheetFont(g,14,1);for(const l of sheetWrap(g,c.company,W)){g.fillText(l,105,y);y+=6.2;}}
+  sheetFont(g,13,1);g.fillText(c.T.title,105,y+.4);y+=5;g.fillStyle='#0B4FC4';g.fillRect(M,y,W,.6);y+=4;
+  const gap=6,w=(W-2*gap)/3,cw=w/7;
+  // the names under each month, with lines wrapped to the width of the month
+  sheetFont(g,8);
+  const lists=c.T.months.map((_,m)=>{const out=[],n=new Date(c.year,m+1,0).getDate();for(let d=1;d<=n;d++){const q=calInfo(c,m,d).h;if(q)sheetWrap(g,q.name,w-6).forEach((t,i)=>out.push({d:i?'':d,t,k:q.r?'r':'g'}));}return out;});
+  const weeks=m=>Math.ceil((new Date(c.year,m,1).getDay()+new Date(c.year,m+1,0).getDate())/7),rows=[0,3,6,9].map(s=>({s,wk:Math.max(weeks(s),weeks(s+1),weeks(s+2)),ls:Math.max(...[0,1,2].map(i=>lists[s+i].length))}));
+  const room=297-M-7-y,fixed=rows.length*(6.5+4.2+1.5+3),tw=rows.reduce((a,x)=>a+x.wk,0),tl=rows.reduce((a,x)=>a+x.ls,0);
+  const lh=Math.min(3.7,(room-fixed-tw*3.9)/Math.max(tl,1)),rh=Math.min(5.4,(room-fixed-tl*lh)/tw),fs=Math.min(8,lh/.42);
+  for(const R of rows){
+    for(let i=0;i<3;i++){
+      const m=R.s+i,x=M+i*(w+gap);let yy=y;
+      g.fillStyle=CAL.navy;g.fillRect(x,yy,w,5.8);g.fillStyle='#fff';g.textAlign='center';sheetFont(g,10,1);g.fillText(c.T.months[m],x+w/2,yy+3);yy+=6.5;
+      sheetFont(g,7.5,1);c.T.short.forEach((t,k)=>{g.fillStyle=k?'#52617F':CAL.sun;g.fillText(t,x+cw*(k+.5),yy+2);});yy+=4.2;
+      const first=new Date(c.year,m,1).getDay(),n=new Date(c.year,m+1,0).getDate();
+      for(let d=1;d<=n;d++){const p=first+d-1,q=calInfo(c,m,d),cx=x+cw*(p%7+.5),cy=yy+rh*(Math.floor(p/7)+.5);
+        if(q.h||q.off){g.fillStyle=q.h?CAL[q.h.r?'r':'g'][1]:'#E8ECF3';g.beginPath();g.roundRect(cx-cw/2+.5,cy-rh/2+.25,cw-1,rh-.5,1.1);g.fill();}
+        sheetFont(g,9,!!q.h);g.fillStyle=q.h?CAL[q.h.r?'r':'g'][0]:q.wd===0?CAL.sun:CAL.ink;g.fillText(d,cx,cy+.1);}
+      yy+=rh*R.wk+1.5;g.textAlign='left';
+      lists[m].forEach((l,k)=>{const ly=yy+lh*(k+.5);g.fillStyle=CAL[l.k][0];sheetFont(g,fs,1);g.textAlign='right';g.fillText(l.d,x+4,ly);g.textAlign='left';sheetFont(g,fs);g.fillStyle=CAL.ink;g.fillText(l.t,x+5.4,ly);});
+    }
+    y+=6.5+4.2+rh*R.wk+1.5+lh*R.ls+3;
+  }
+  calLegend(g,c,M,297-M-1.5);
+}
+function drawMonth(g,c,m){
+  const M=10,W=297-2*M;let y=M;
+  if(c.pic){const k=Math.min(1,17/c.logo.h);g.drawImage(c.pic,M,y,c.logo.w*k,c.logo.h*k);}
+  g.fillStyle=CAL.navy;g.textAlign='right';sheetFont(g,26,1);g.fillText(`${c.T.months[m]} ${c.year}`,297-M,y+8.5);const tw=g.measureText(`${c.T.months[m]} ${c.year}`).width;
+  g.textAlign='left';const lx=M+(c.pic?c.logo.w*Math.min(1,17/c.logo.h)+6:0);sheetFont(g,14,1);const cl=sheetWrap(g,c.company,W-tw-(lx-M)-8);cl.forEach((l,i)=>g.fillText(l,lx,y+8.5+(i-(cl.length-1)/2)*6));
+  y+=21;const first=new Date(c.year,m,1).getDay(),n=new Date(c.year,m+1,0).getDate(),wk=Math.ceil((first+n)/7),cw=W/7,hh=8,rh=(210-M-8-y-hh)/wk;
+  c.T.days.forEach((t,k)=>{g.fillStyle=k?CAL.navy:CAL.sun;g.fillRect(M+k*cw,y,cw,hh);g.fillStyle='#fff';g.textAlign='center';sheetFont(g,11,1);g.fillText(t,M+cw*(k+.5),y+hh/2+.2);});y+=hh;
+  g.textAlign='left';
+  for(let p=0;p<wk*7;p++){
+    const d=p-first+1,x=M+(p%7)*cw,yy=y+Math.floor(p/7)*rh,inM=d>=1&&d<=n,q=inM?calInfo(c,m,d):null,col=q&&q.h?CAL[q.h.r?'r':'g']:null;
+    g.fillStyle=!inM?'#F6F8FB':col?col[1]:q.off?'#E8ECF3':'#fff';g.fillRect(x,yy,cw,rh);g.strokeStyle=CAL.line;g.lineWidth=.25;g.strokeRect(x,yy,cw,rh);
+    if(!inM)continue;
+    sheetFont(g,17,1);g.fillStyle=col?col[0]:q.wd===0?CAL.sun:CAL.ink;g.fillText(d,x+2.2,yy+5);
+    let ty=yy+11;const end=yy+rh-1.8;
+    if(q.off&&!q.h){sheetFont(g,9);g.fillStyle='#52617F';g.fillText(c.T.sat,x+2.2,ty);ty+=4.4;}
+    if(q.h){sheetFont(g,10,1);g.fillStyle=col[0];for(const l of sheetWrap(g,q.h.name,cw-4)){if(ty>end)break;g.fillText(l,x+2.2,ty);ty+=4.4;}}
+    if(q.staff.length){sheetFont(g,8.5);const fit=Math.max(0,Math.floor((end-ty)/3.7)+1),show=q.staff.length<=fit?q.staff.length:Math.max(0,fit-1);
+      const cut=t=>{while(g.measureText(t).width>cw-7&&t.length>3)t=t.slice(0,-2).trimEnd()+'…';return t;};
+      q.staff.slice(0,show).forEach(t=>{g.fillStyle='#0B4FC4';g.beginPath();g.arc(x+3,ty,.7,0,7);g.fill();g.fillStyle=CAL.ink;g.fillText(cut(t),x+4.8,ty);ty+=3.7;});
+      if(show<q.staff.length){ // no room: put the count beside the date
+        g.fillStyle='#0B4FC4';g.textAlign='right';g.fillText('+ '+(q.staff.length-show),x+cw-2,yy+5);g.textAlign='left';}}
+  }
+  calLegend(g,c,M,210-M-2,Object.keys(c.staff).length>0);
+}
+// Kannada letters join together, which the PDF maker cannot do. The browser can, so each page is drawn as a 300 dpi picture.
+async function holidayPDFKn(s,logo){
+  await sheetFonts();
   if(!window.jspdf)await loadScript('https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js');
   const K=300/25.4,M=12,W=210-2*M,H=297,pages=[];
   const page=i=>{while(pages.length<=i){const c=document.createElement('canvas');c.width=Math.round(210*K);c.height=Math.round(H*K);const g=c.getContext('2d');g.scale(K,K);g.fillStyle='#fff';g.fillRect(0,0,210,H);g.textBaseline='middle';pages.push(g);}return pages[i];};
-  const font=(g,pt,b)=>g.font=`${b?700:400} ${pt*.3528}px Arial,"Noto Sans Kannada","Nirmala UI","Kannada Sangam MN",sans-serif`;
-  const wrap=(g,t,w)=>{const out=[];let l='';for(const x of t.split(/\s+/)){const n=l?l+' '+x:x;if(l&&g.measureText(n).width>w){out.push(l);l=x;}else l=n;}out.push(l);return out;};
+  const font=sheetFont,wrap=sheetWrap;
   let g=page(0),y=M;
   if(logo){const im=new Image();im.src=logo.data;await im.decode();g.drawImage(im,(210-logo.w)/2,y,logo.w,logo.h);y+=logo.h+6;}else y+=4;
   g.textAlign='center';g.fillStyle='#0B1F5C';
