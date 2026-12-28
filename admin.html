@@ -1222,10 +1222,10 @@ async function renderHolidays(year){
         <div class="card-title" style="margin-bottom:4px">Holiday list ${shown}</div>
         <div style="font-size:.84rem;color:#6b7280">${hols.filter(h=>h.holiday_type!=='restricted').length} general, ${hols.filter(h=>h.holiday_type==='restricted').length} restricted</div>
       </div>
-      <div class="fg" style="flex-direction:row;align-items:center;gap:8px">
+      <div class="fg" style="flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px">
         <label for="h-year">Year</label>
         <select id="h-year" onchange="renderHolidays(this.value)">${years.map(y=>`<option value="${y}" ${y===shown?'selected':''}>${y}</option>`).join('')}</select>
-        ${hols.length?'<button class="btn btn-outline btn-sm" onclick="exportHolidaysCSV()">Export CSV</button>':''}
+        ${hols.length?'<button class="btn btn-primary btn-sm" onclick="downloadHolidayList(\'pdf\',this)">PDF</button><button class="btn btn-primary btn-sm" onclick="downloadHolidayList(\'word\',this)">Word</button><button class="btn btn-outline btn-sm" onclick="exportHolidaysCSV()">Export CSV</button>':''}
       </div>
     </div>
     <div class="tbl-wrap"><table>
@@ -1309,6 +1309,98 @@ async function uploadHolidayFile(input){
   st(`${recs.size} holidays saved.${skipMsg}`,!skipped.length);
 }
 
+// ── Holiday list as an A4 sheet (PDF and Word) ───────────────
+function loadScript(src){
+  return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{s.remove();no(new Error('Could not load a needed file. Check the internet and try again.'));};document.head.appendChild(s);});
+}
+// The logo from Settings. If that website does not let us copy it, company-logo.png next to this page is used.
+async function sheetLogo(){
+  for(const u of [settings.LogoUrl,'company-logo.png'].filter(Boolean)){
+    try{
+      const r=await fetch(u);if(!r.ok)continue;
+      const url=URL.createObjectURL(await r.blob()),img=new Image();img.src=url;await img.decode();
+      const w=img.naturalWidth||600,h=img.naturalHeight||200,k=Math.min(1,900/w),c=document.createElement('canvas');
+      c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
+      const fit=Math.min(58/c.width,20/c.height); // at most 58 x 20 mm
+      return {data:c.toDataURL('image/png'),w:c.width*fit,h:c.height*fit};
+    }catch(e){}
+  }
+  return null;
+}
+function holidaySheet(){
+  const year=holYear||+monthIST().slice(0,4),day=(d,o)=>new Date(d+'T00:00:00').toLocaleString('en-IN',o);
+  const list=window._hols.filter(h=>+h.date.slice(0,4)===year);
+  const rows=t=>list.filter(h=>(h.holiday_type==='restricted')===t).map((h,i)=>[String(i+1),day(h.date,{day:'2-digit',month:'short'}),day(h.date,{weekday:'long'}),h.name.trim()]);
+  const parts=[{title:'General Holidays',color:'137A3F',tint:'EEF7F1',rows:rows(false)},{title:'Restricted Holidays',color:'A85508',tint:'FDF5EA',rows:rows(true)}].filter(p=>p.rows.length);
+  const notes=[];
+  if(parts.some(p=>p.title[0]==='G'))notes.push('General holidays: paid holiday for all employees.');
+  if(parts.some(p=>p.title[0]==='R'))notes.push('Restricted holidays: each employee may take up to 3 in a year, after applying for them.');
+  return {year,company:settings.CompanyName||'',title:'List of Holidays for the Year '+year,parts,notes,head:['No.','Date','Day','Holiday'],file:'Holiday List '+year};
+}
+async function downloadHolidayList(kind,btn){
+  const label=btn.textContent;btn.disabled=true;btn.textContent='Preparing…';
+  try{
+    const s=holidaySheet(),logo=await sheetLogo();
+    if(kind==='pdf')await holidayPDF(s,logo);else await holidayWord(s,logo);
+    toast(logo?s.file+' downloaded':'Downloaded without the logo, because it could not be read. Check the Logo URL in Settings.',logo?'success':'error',logo?3500:7000);
+  }catch(e){toast(e.message||'Could not make the file','error',7000);}
+  btn.disabled=false;btn.textContent=label;
+}
+async function holidayPDF(s,logo){
+  const plain=t=>t.replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').replace(/[\u2013\u2014]/g,'-').replace(/\u00a0/g,' ');
+  if(/[^\x00-\xff]/.test(plain(JSON.stringify(s))))throw new Error('The list has letters that the PDF cannot show, such as Kannada. Please use Word and save it as PDF from there.');
+  if(!window.jspdf)await loadScript('https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js');
+  if(!window.jspdf.jsPDF.API.autoTable)await loadScript('https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/dist/jspdf.plugin.autotable.min.js');
+  const doc=new jspdf.jsPDF({unit:'mm',format:'a4'}),rgb=h=>[0,2,4].map(i=>parseInt(h.substr(i,2),16)),M=12,W=210-2*M;
+  doc.setProperties({title:s.title,author:s.company});
+  let y=M;
+  if(logo){doc.addImage(logo.data,'PNG',(210-logo.w)/2,y,logo.w,logo.h);y+=logo.h+7;}else y+=5;
+  doc.setTextColor(11,31,92);
+  if(s.company){doc.setFont('helvetica','bold').setFontSize(16);for(const l of doc.splitTextToSize(plain(s.company),W)){doc.text(l,105,y,{align:'center'});y+=7;}}
+  doc.setFont('helvetica','bold').setFontSize(13).text(s.title,105,y,{align:'center'});y+=4;
+  doc.setDrawColor(11,79,196).setLineWidth(.6).line(M,y,210-M,y);y+=8;
+  const gap=6,w=(W-gap*(s.parts.length-1))/s.parts.length;let end=y,last=1;
+  s.parts.forEach((p,i)=>{
+    const x=M+i*(w+gap);doc.setPage(1);doc.setTextColor(...rgb(p.color)).setFont('helvetica','bold').setFontSize(12).text(`${p.title} (${p.rows.length})`,x,y);
+    doc.autoTable({startY:y+2.5,margin:{left:x,right:210-x-w,top:M,bottom:M},tableWidth:w,head:[s.head],body:p.rows.map(r=>r.map(plain)),theme:'grid',rowPageBreak:'avoid',
+      styles:{font:'helvetica',fontSize:10,cellPadding:{top:1.45,bottom:1.45,left:1.6,right:1.2},lineColor:[200,208,220],lineWidth:.2,textColor:[29,41,67],valign:'middle'},
+      headStyles:{fillColor:rgb(p.color),textColor:255,fontStyle:'bold'},alternateRowStyles:{fillColor:rgb(p.tint)},
+      columnStyles:{0:{cellWidth:10,halign:'center'},1:{cellWidth:16},2:{cellWidth:22}}});
+    const pg=doc.getNumberOfPages(),f=doc.lastAutoTable.finalY,on=doc.getCurrentPageInfo().pageNumber;
+    if(on>last||(on===last&&f>end)){last=on;end=f;}
+  });
+  doc.setPage(last);let n=end+7;
+  if(n+s.notes.length*5>297-M){doc.addPage();n=M+5;}
+  doc.setFont('helvetica','normal').setFontSize(10).setTextColor(29,41,67);
+  for(const t of s.notes){doc.text(t,M,n);n+=5;}
+  doc.save(s.file+'.pdf');
+}
+async function holidayWord(s,logo){
+  if(!window.docx)await loadScript('https://cdn.jsdelivr.net/npm/docx@9.21.0/dist/index.iife.js');
+  const D=window.docx,mm=v=>Math.round(v*56.7),W=186,gap=6,n=s.parts.length,w=(W-gap*(n-1))/n;
+  const line={style:D.BorderStyle.SINGLE,size:4,color:'C8D0DC'},none={style:D.BorderStyle.NONE,size:0,color:'FFFFFF'},no={top:none,bottom:none,left:none,right:none,insideHorizontal:none,insideVertical:none};
+  const text=(t,o={},p={})=>new D.Paragraph({...p,children:[new D.TextRun({text:t,size:20,color:'1D2943',...o})]});
+  const cols=[10,16,22,w-48];
+  const table=p=>new D.Table({layout:D.TableLayoutType.FIXED,width:{size:mm(w),type:D.WidthType.DXA},columnWidths:cols.map(mm),borders:{top:line,bottom:line,left:line,right:line,insideHorizontal:line,insideVertical:line},
+    rows:[s.head,...p.rows].map((r,i)=>new D.TableRow({tableHeader:!i,cantSplit:true,children:r.map((t,c)=>new D.TableCell({width:{size:mm(cols[c]),type:D.WidthType.DXA},verticalAlign:D.VerticalAlign.CENTER,
+      margins:{top:70,bottom:70,left:80,right:60},shading:{type:D.ShadingType.CLEAR,color:'auto',fill:i?(i%2?'FFFFFF':p.tint):p.color},children:[text(t,i?{}:{bold:true,color:'FFFFFF'},{alignment:c?D.AlignmentType.LEFT:D.AlignmentType.CENTER})]}))}))});
+  const block=p=>[text(`${p.title} (${p.rows.length})`,{bold:true,size:24,color:p.color},{spacing:{after:80}}),table(p)];
+  const centre={alignment:D.AlignmentType.CENTER},body=[];
+  if(logo)body.push(new D.Paragraph({...centre,spacing:{after:120},children:[new D.ImageRun({type:'png',data:Uint8Array.from(atob(logo.data.split(',')[1]),c=>c.charCodeAt(0)),transformation:{width:logo.w*3.78,height:logo.h*3.78},altText:{name:'Logo',title:'Logo',description:s.company+' logo'}})]}));
+  if(s.company)body.push(text(s.company,{bold:true,size:32,color:'0B1F5C'},{...centre,heading:D.HeadingLevel.HEADING_1,spacing:{before:0,after:60}}));
+  body.push(text(s.title,{bold:true,size:26,color:'0B1F5C'},{...centre,heading:D.HeadingLevel.HEADING_2,spacing:{before:0,after:200},border:{bottom:{style:D.BorderStyle.SINGLE,size:12,color:'0B4FC4',space:6}}}));
+  if(n===1)body.push(...block(s.parts[0]));
+  else{
+    const cell=(size,children)=>new D.TableCell({width:{size:mm(size),type:D.WidthType.DXA},margins:{top:0,bottom:0,left:0,right:0},borders:{top:none,bottom:none,left:none,right:none},children});
+    const tail=()=>new D.Paragraph({spacing:{before:0,after:0,line:20,lineRule:D.LineRuleType.EXACT},children:[]});
+    body.push(new D.Table({layout:D.TableLayoutType.FIXED,width:{size:mm(W),type:D.WidthType.DXA},columnWidths:[w,gap,w].map(mm),borders:no,rows:[new D.TableRow({children:[cell(w,[...block(s.parts[0]),tail()]),cell(gap,[tail()]),cell(w,[...block(s.parts[1]),tail()])]})]}));
+  }
+  s.notes.forEach((t,i)=>body.push(text(t,{},{spacing:{before:i?40:160,after:0}})));
+  const doc=new D.Document({title:s.title,creator:s.company||'Holiday list',styles:{default:{document:{run:{font:'Arial',size:20}}}},
+    sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:mm(12),bottom:mm(12),left:mm(12),right:mm(12),header:0,footer:0}}},children:body}]});
+  const a=document.createElement('a'),url=URL.createObjectURL(await D.Packer.toBlob(doc));
+  a.href=url;a.download=s.file+'.docx';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
 function exportHolidaysCSV(){
   const y=document.getElementById('h-year').value;
   const csv=['Date,Holiday Name,Type,Day',...window._hols.filter(h=>h.date.startsWith(y)).map(h=>`${h.date},"${h.name.replace(/"/g,'""')}",${h.holiday_type==='restricted'?'Restricted':'General'},${new Date(h.date+'T00:00:00').toLocaleString('en-IN',{weekday:'long'})}`)].join('\n');
