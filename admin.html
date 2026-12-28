@@ -1225,6 +1225,8 @@ async function renderHolidays(year){
       <div class="fg" style="flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px">
         <label for="h-year">Year</label>
         <select id="h-year" onchange="renderHolidays(this.value)">${years.map(y=>`<option value="${y}" ${y===shown?'selected':''}>${y}</option>`).join('')}</select>
+        ${hols.length?`<select id="h-lang" aria-label="Language of the sheet" onchange="holLang=this.value;document.getElementById('h-kn').style.display=holLang==='kn'?'':'none'"><option value="en">English</option><option value="kn" ${holLang==='kn'?'selected':''}>ಕನ್ನಡ (Kannada)</option></select>
+        <button class="btn btn-outline btn-sm" id="h-kn" style="display:${holLang==='kn'?'':'none'}" onclick="editKannadaNames()">Kannada names</button>`:''}
         ${hols.length?'<button class="btn btn-primary btn-sm" onclick="downloadHolidayList(\'pdf\',this)">PDF</button><button class="btn btn-primary btn-sm" onclick="downloadHolidayList(\'word\',this)">Word</button><button class="btn btn-outline btn-sm" onclick="exportHolidaysCSV()">Export CSV</button>':''}
       </div>
     </div>
@@ -1333,11 +1335,89 @@ async function sheetLogo(){
   }
   return null;
 }
+// Kannada names. Spellings differ (Jayanti / Jayanthi), so names are compared by sound.
+let holLang='en';
+const KN_NAMES={'Uttarayana Punya Kaala Sankranthi':'ಉತ್ತರಾಯಣ ಪುಣ್ಯಕಾಲ, ಮಕರ ಸಂಕ್ರಾಂತಿ','Makara Sankranti|Makar Sankranti|Sankranti|Pongal':'ಮಕರ ಸಂಕ್ರಾಂತಿ','Republic Day':'ಗಣರಾಜ್ಯೋತ್ಸವ','Maha Shivratri|Maha Shivaratri|Shivaratri|Shivratri':'ಮಹಾಶಿವರಾತ್ರಿ',
+'Khutba-e-Ramzan':'ಖುತುಬ್-ಎ-ರಂಜಾನ್','Ramzan|Id-ul-Fitr|Eid-ul-Fitr|Idul Fitr|Eid al-Fitr':'ರಂಜಾನ್','Good Friday':'ಗುಡ್ ಫ್ರೈಡೆ','Ugadi|Yugadi|Ugadi Festival':'ಯುಗಾದಿ','Dr Ambedkar Jayanti|Ambedkar Jayanti|Dr B R Ambedkar Jayanti':'ಡಾ. ಬಿ.ಆರ್. ಅಂಬೇಡ್ಕರ್ ಜಯಂತಿ',
+'Mahaveera Jayanthi|Mahavir Jayanti':'ಮಹಾವೀರ ಜಯಂತಿ','May Day|Labour Day|Labor Day|Workers Day':'ಕಾರ್ಮಿಕ ದಿನಾಚರಣೆ','Basava Jayanthi|Basaveshwara Jayanti|Basava Jayanti Akshaya Tritiya':'ಬಸವ ಜಯಂತಿ','Akshaya Tritiya':'ಅಕ್ಷಯ ತೃತೀಯ','Bakrid|Id-ul-Adha|Eid-ul-Adha|Id-ul-Adha Bakrid|Bakrid Eid al-Adha':'ಬಕ್ರೀದ್',
+'Last Day of Moharram':'ಮೊಹರಂ ಕಡೇ ದಿನ','Moharram|Muharram':'ಮೊಹರಂ','Independence Day':'ಸ್ವಾತಂತ್ರ್ಯ ದಿನಾಚರಣೆ','Id-E-Milad|Eid-e-Milad|Id Milad|Eid Milad':'ಈದ್ ಮಿಲಾದ್','Varasiddhi Vinayaka Vrata|Vinayaka Chaturthi|Ganesh Chaturthi|Ganesha Chaturthi|Ganesha Festival':'ವರಸಿದ್ಧಿ ವಿನಾಯಕ ವ್ರತ',
+'Mahalaya Amavasye|Mahalaya Amavasya':'ಮಹಾಲಯ ಅಮಾವಾಸ್ಯೆ','Gandhi Jayanthi|Mahatma Gandhi Jayanti':'ಗಾಂಧಿ ಜಯಂತಿ','Maha Navami|Mahanavami':'ಮಹಾನವಮಿ','Ayudha Pooja|Ayudha Puja':'ಆಯುಧಪೂಜೆ','Vijaya Dasami|Vijayadashami|Dasara|Dussehra':'ವಿಜಯದಶಮಿ','Maharshi Valmiki Jayanti|Valmiki Jayanti':'ಮಹರ್ಷಿ ವಾಲ್ಮೀಕಿ ಜಯಂತಿ',
+'Naraka Chaturdashi|Narak Chaturdashi':'ನರಕ ಚತುರ್ದಶಿ','Deepavali|Diwali|Deepavali Diwali':'ದೀಪಾವಳಿ','Balipadyami|Bali Padyami|Balipadyami Deepavali':'ಬಲಿಪಾಡ್ಯಮಿ','Kannada Rajyothsava|Karnataka Rajyotsava':'ಕನ್ನಡ ರಾಜ್ಯೋತ್ಸವ','Kanakadasa Jayanthi':'ಕನಕದಾಸ ಜಯಂತಿ','Christmas Day|Christmas':'ಕ್ರಿಸ್‌ಮಸ್',
+"New Year's Day|New Year":'ನೂತನ ವರ್ಷಾರಂಭ','Madhva Navami':'ಮಧ್ವ ನವಮಿ','Jumat-ul-Vida':'ಜುಮತ್-ಉಲ್-ವಿದಾ','Sri Rama Navami|Rama Navami|Ram Navami':'ಶ್ರೀ ರಾಮನವಮಿ','Sri Ramanujacharya Jayanti':'ಶ್ರೀ ರಾಮಾನುಜಾಚಾರ್ಯ ಜಯಂತಿ','Sri Shankaracharya Jayanti':'ಶ್ರೀ ಶಂಕರಾಚಾರ್ಯ ಜಯಂತಿ','Buddha Purnima':'ಬುದ್ಧ ಪೂರ್ಣಿಮಾ',
+'Varamahalakshmi Vrata|Varamahalakshmi Festival':'ವರಮಹಾಲಕ್ಷ್ಮಿ ವ್ರತ','Rig Upakarma':'ಋಗ್ ಉಪಾಕರ್ಮ','Yajur Upakarma':'ಯಜುರ್ ಉಪಾಕರ್ಮ','Sri Krishna Janmashtami|Krishna Janmashtami|Janmashtami':'ಶ್ರೀ ಕೃಷ್ಣ ಜನ್ಮಾಷ್ಟಮಿ','Swarna Gowri Vrata|Gowri Vrata|Gowri Festival':'ಸ್ವರ್ಣಗೌರಿ ವ್ರತ',
+'Kanya Mariyamma Jayanti':'ಕನ್ಯಾ ಮರಿಯಮ್ಮ ಜಯಂತಿ','Anantha Padmanabha Vrata':'ಅನಂತ ಪದ್ಮನಾಭ ವ್ರತ','Brahmashri Narayana Guru Jayanti|Narayana Guru Jayanti':'ಬ್ರಹ್ಮಶ್ರೀ ನಾರಾಯಣ ಗುರು ಜಯಂತಿ','Vishwakarma Jayanti':'ವಿಶ್ವಕರ್ಮ ಜಯಂತಿ','Tula Sankramana':'ತುಲಾ ಸಂಕ್ರಮಣ','Huthari Festival|Huthari':'ಹುತ್ತರಿ ಹಬ್ಬ','Christmas Eve':'ಕ್ರಿಸ್‌ಮಸ್ ಈವ್','Holi':'ಹೋಳಿ'};
+const nameKey=t=>t.toLowerCase().replace(/[^a-z]/g,'').replace(/th/g,'t').replace(/sh/g,'s').replace(/ee/g,'i').replace(/oo/g,'u').replace(/w/g,'v').replace(/(.)\1+/g,'$1');
+let knIndex=null;
+function savedKannada(){try{return JSON.parse(settings.HolidayNamesKn||'{}')||{};}catch(e){return {};}}
+function kannadaName(name){ // '' when unknown
+  const mine=savedKannada()[nameKey(name)||name];if(mine)return mine;
+  if(/[\u0c80-\u0cff]/.test(name))return name;
+  if(!knIndex){knIndex={};for(const[k,v]of Object.entries(KN_NAMES))for(const n of k.split('|'))knIndex[nameKey(n)]=v;}
+  if(knIndex[nameKey(name)])return knIndex[nameKey(name)];
+  const parts=name.split(/\s*[\/(),&]\s*/).filter(Boolean).map(x=>knIndex[nameKey(x)]);
+  return parts.length>1&&parts.every(Boolean)?[...new Set(parts)].join(' / '):'';
+}
+function editKannadaNames(){
+  const year=holYear||+monthIST().slice(0,4),names=[...new Map(window._hols.filter(x=>+x.date.slice(0,4)===year).map(x=>[nameKey(x.name)||x.name,x.name.trim()])).values()];
+  names.sort((a,b)=>!!kannadaName(a)-!!kannadaName(b)); // empty ones first
+  showModal(`<div class="modal" style="max-width:640px"><h3>Kannada names</h3>
+    <p style="font-size:.86rem;color:#6b7280;margin-bottom:14px">Please check the spellings and correct any. Holidays without a Kannada name are printed in English.</p>
+    <div class="form-row"><label>Company name in Kannada (optional)</label><input id="kn-company" lang="kn" value="${esc(settings.CompanyNameKn||'')}" placeholder="${esc(settings.CompanyName||'')}"></div>
+    ${names.map(n=>`<div class="form-row"><label>${esc(n)}</label><input class="kn-name" lang="kn" data-name="${esc(n)}" value="${esc(kannadaName(n))}"></div>`).join('')}
+    <div class="modal-actions" style="position:sticky;bottom:-26px;background:#fff;padding:12px 0"><button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveKannadaNames()">Save</button></div></div>`);
+}
+async function saveKannadaNames(){
+  const map=savedKannada();
+  document.querySelectorAll('.kn-name').forEach(i=>{const n=i.dataset.name,k=nameKey(n)||n,v=i.value.trim();if(v)map[k]=v;else delete map[k];});
+  const vals=[{key:'HolidayNamesKn',value:JSON.stringify(map)},{key:'CompanyNameKn',value:document.getElementById('kn-company').value.trim()}];
+  if(!await saved(sb.from('settings').upsert(vals,{onConflict:'key'})))return;
+  vals.forEach(v=>settings[v.key]=v.value);closeModal();toast('Kannada names saved','success');
+}
+function holidaySheetKn(){
+  const s=holidaySheet(),D=['ಭಾನುವಾರ','ಸೋಮವಾರ','ಮಂಗಳವಾರ','ಬುಧವಾರ','ಗುರುವಾರ','ಶುಕ್ರವಾರ','ಶನಿವಾರ'],T={G:['ಸಾರ್ವತ್ರಿಕ ರಜಾ ದಿನಗಳು','ಸಾರ್ವತ್ರಿಕ ರಜೆ: ಎಲ್ಲಾ ನೌಕರರಿಗೆ ವೇತನ ಸಹಿತ ರಜೆ.'],R:['ಪರಿಮಿತ ರಜಾ ದಿನಗಳು','ಪರಿಮಿತ ರಜೆ: ಪ್ರತಿ ನೌಕರರು ಅರ್ಜಿ ಸಲ್ಲಿಸಿ, ವರ್ಷಕ್ಕೆ ಗರಿಷ್ಠ 3 ರಜೆಗಳನ್ನು ಪಡೆಯಬಹುದು.']};
+  s.missing=0;s.notes=[];s.kn=true;s.company=settings.CompanyNameKn||s.company;s.title=s.year+'ನೇ ಸಾಲಿನ ರಜಾ ದಿನಗಳ ಪಟ್ಟಿ';s.head=['ಕ್ರ.ಸಂ.','ದಿನಾಂಕ','ವಾರ','ರಜಾ ದಿನ'];s.file+=' Kannada';
+  for(const p of s.parts){const t=T[p.title[0]];p.title=t[0];s.notes.push(t[1]);
+    p.rows=p.src.map((x,i)=>{const n=kannadaName(x.name);if(!n)s.missing++;return[String(i+1),x.date.slice(2).split('-').reverse().join('.'),D[new Date(x.date+'T00:00:00').getDay()],n||x.name.trim()];});}
+  return s;
+}
+// Kannada letters join together, which the PDF maker cannot do. The browser can, so each page is drawn as a 300 dpi picture.
+async function holidayPDFKn(s,logo){
+  if(!document.getElementById('kn-font')){const l=document.createElement('link');l.id='kn-font';l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family=Noto+Sans+Kannada:wght@400;700&display=swap';
+    await new Promise(ok=>{l.onload=l.onerror=ok;document.head.appendChild(l);setTimeout(ok,6000);});}
+  await Promise.race([Promise.all(['400','700'].map(w=>document.fonts.load(w+' 40px "Noto Sans Kannada"','ಕನ್ನಡ 2027'))).catch(()=>{}),new Promise(ok=>setTimeout(ok,8000))]);
+  if(!window.jspdf)await loadScript('https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js');
+  const K=300/25.4,M=12,W=210-2*M,H=297,pages=[];
+  const page=i=>{while(pages.length<=i){const c=document.createElement('canvas');c.width=Math.round(210*K);c.height=Math.round(H*K);const g=c.getContext('2d');g.scale(K,K);g.fillStyle='#fff';g.fillRect(0,0,210,H);g.textBaseline='middle';pages.push(g);}return pages[i];};
+  const font=(g,pt,b)=>g.font=`${b?700:400} ${pt*.3528}px Arial,"Noto Sans Kannada","Nirmala UI","Kannada Sangam MN",sans-serif`;
+  const wrap=(g,t,w)=>{const out=[];let l='';for(const x of t.split(/\s+/)){const n=l?l+' '+x:x;if(l&&g.measureText(n).width>w){out.push(l);l=x;}else l=n;}out.push(l);return out;};
+  let g=page(0),y=M;
+  if(logo){const im=new Image();im.src=logo.data;await im.decode();g.drawImage(im,(210-logo.w)/2,y,logo.w,logo.h);y+=logo.h+6;}else y+=4;
+  g.textAlign='center';g.fillStyle='#0B1F5C';
+  if(s.company){font(g,16,1);for(const l of wrap(g,s.company,W)){g.fillText(l,105,y);y+=7.5;}}
+  font(g,13.5,1);g.fillText(s.title,105,y);y+=5.5;g.fillStyle='#0B4FC4';g.fillRect(M,y,W,.6);y+=7;
+  const gap=6,w=(W-gap*(s.parts.length-1))/s.parts.length,cols=[12.5,16.5,21.5,w-50.5],top=y;let end=y,last=0;
+  s.parts.forEach((p,i)=>{
+    const x=M+i*(w+gap);let n=0;y=top;g=page(0);g.textAlign='left';font(g,12,1);g.fillStyle='#'+p.color;g.fillText(`${p.title} (${p.rows.length})`,x,y);y+=4.5;
+    const row=(r,head,tint)=>{
+      font(g,10,head);const cells=r.map((t,c)=>wrap(g,t,cols[c]-2.8)),rh=Math.max(...cells.map(c=>c.length))*4.7+2.2;
+      if(y+rh>H-M){n++;g=page(n);y=M;if(!head)row(s.head,true);font(g,10,head);}
+      let cx=x;cells.forEach((ls,c)=>{g.fillStyle=head?'#'+p.color:tint?'#'+p.tint:'#fff';g.fillRect(cx,y,cols[c],rh);g.strokeStyle='#C8D0DC';g.lineWidth=.2;g.strokeRect(cx,y,cols[c],rh);
+        g.fillStyle=head?'#fff':'#1D2943';g.textAlign=c?'left':'center';ls.forEach((l,k)=>g.fillText(l,c?cx+1.5:cx+cols[c]/2,y+rh/2+(k-(ls.length-1)/2)*4.7));cx+=cols[c];});
+      y+=rh;};
+    row(s.head,true);p.rows.forEach((r,k)=>row(r,false,k%2===0));
+    if(n>last||(n===last&&y>end)){last=n;end=y;}
+  });
+  g=page(last);y=end+6;g.textAlign='left';
+  for(const t of s.notes){font(g,10);for(const l of wrap(g,t,W)){if(y>H-M){g=page(++last);y=M+3;g.textAlign='left';font(g,10);}g.fillStyle='#1D2943';g.fillText(l,M,y);y+=5.4;}}
+  const doc=new jspdf.jsPDF({unit:'mm',format:'a4',compress:true});doc.setProperties({title:s.file});
+  pages.forEach((q,i)=>{if(i)doc.addPage();doc.addImage(q.canvas.toDataURL('image/png'),'PNG',0,0,210,297,undefined,'FAST');});
+  doc.save(s.file+'.pdf');
+}
 function holidaySheet(){
   const year=holYear||+monthIST().slice(0,4),day=(d,o)=>new Date(d+'T00:00:00').toLocaleString('en-IN',o);
   const list=window._hols.filter(h=>+h.date.slice(0,4)===year);
-  const rows=t=>list.filter(h=>(h.holiday_type==='restricted')===t).map((h,i)=>[String(i+1),day(h.date,{day:'2-digit',month:'short'}),day(h.date,{weekday:'long'}),h.name.trim()]);
-  const parts=[{title:'General Holidays',color:'137A3F',tint:'EEF7F1',rows:rows(false)},{title:'Restricted Holidays',color:'A85508',tint:'FDF5EA',rows:rows(true)}].filter(p=>p.rows.length);
+  const src=t=>list.filter(h=>(h.holiday_type==='restricted')===t),rows=t=>src(t).map((h,i)=>[String(i+1),day(h.date,{day:'2-digit',month:'short'}),day(h.date,{weekday:'long'}),h.name.trim()]);
+  const parts=[{title:'General Holidays',color:'137A3F',tint:'EEF7F1',src:src(false),rows:rows(false)},{title:'Restricted Holidays',color:'A85508',tint:'FDF5EA',src:src(true),rows:rows(true)}].filter(p=>p.rows.length);
   const notes=[];
   if(parts.some(p=>p.title[0]==='G'))notes.push('General holidays: paid holiday for all employees.');
   if(parts.some(p=>p.title[0]==='R'))notes.push('Restricted holidays: each employee may take up to 3 in a year, after applying for them.');
@@ -1346,15 +1426,16 @@ function holidaySheet(){
 async function downloadHolidayList(kind,btn){
   const label=btn.textContent;btn.disabled=true;btn.textContent='Preparing…';
   try{
-    const s=holidaySheet(),logo=await sheetLogo();
-    if(kind==='pdf')await holidayPDF(s,logo);else await holidayWord(s,logo);
-    toast(logo?s.file+' downloaded':'Downloaded without the logo, because it could not be read. Check the Logo URL in Settings.',logo?'success':'error',logo?3500:7000);
+    const s=holLang==='kn'?holidaySheetKn():holidaySheet(),logo=await sheetLogo();
+    if(kind==='pdf')await(s.kn?holidayPDFKn:holidayPDF)(s,logo);else await holidayWord(s,logo);
+    if(s.missing)toast(`Downloaded. ${s.missing} name${s.missing===1?' has':'s have'} no Kannada yet and ${s.missing===1?'is':'are'} in English. Click Kannada names to add ${s.missing===1?'it':'them'}.`,'error',8000);
+    else toast(logo?s.file+' downloaded':'Downloaded without the logo, because it could not be read. Check the Logo URL in Settings.',logo?'success':'error',logo?3500:7000);
   }catch(e){toast(e.message||'Could not make the file','error',7000);}
   btn.disabled=false;btn.textContent=label;
 }
 async function holidayPDF(s,logo){
   const plain=t=>t.replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').replace(/[\u2013\u2014]/g,'-').replace(/\u00a0/g,' ');
-  if(/[^\x00-\xff]/.test(plain(JSON.stringify(s))))throw new Error('The list has letters that the PDF cannot show, such as Kannada. Please use Word and save it as PDF from there.');
+  if(/[^\x00-\xff]/.test(plain(JSON.stringify(s))))throw new Error('The list has letters that the PDF cannot show, such as Kannada. Please choose Kannada as the language, next to the year.');
   if(!window.jspdf)await loadScript('https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js');
   if(!window.jspdf.jsPDF.API.autoTable)await loadScript('https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/dist/jspdf.plugin.autotable.min.js');
   const doc=new jspdf.jsPDF({unit:'mm',format:'a4'}),rgb=h=>[0,2,4].map(i=>parseInt(h.substr(i,2),16)),M=12,W=210-2*M;
@@ -1386,10 +1467,10 @@ async function holidayWord(s,logo){
   const D=window.docx,mm=v=>Math.round(v*56.7),W=186,gap=6,n=s.parts.length,w=(W-gap*(n-1))/n;
   const line={style:D.BorderStyle.SINGLE,size:4,color:'C8D0DC'},none={style:D.BorderStyle.NONE,size:0,color:'FFFFFF'},no={top:none,bottom:none,left:none,right:none,insideHorizontal:none,insideVertical:none};
   const text=(t,o={},p={})=>new D.Paragraph({...p,children:[new D.TextRun({text:t,size:20,color:'1D2943',...o})]});
-  const cols=[10,16,22,w-48];
+  const cols=s.kn?[13,17,22,w-52]:[10,16,22,w-48];
   const table=p=>new D.Table({layout:D.TableLayoutType.FIXED,width:{size:mm(w),type:D.WidthType.DXA},columnWidths:cols.map(mm),borders:{top:line,bottom:line,left:line,right:line,insideHorizontal:line,insideVertical:line},
     rows:[s.head,...p.rows].map((r,i)=>new D.TableRow({tableHeader:!i,cantSplit:true,children:r.map((t,c)=>new D.TableCell({width:{size:mm(cols[c]),type:D.WidthType.DXA},verticalAlign:D.VerticalAlign.CENTER,
-      margins:{top:70,bottom:70,left:80,right:60},shading:{type:D.ShadingType.CLEAR,color:'auto',fill:i?(i%2?'FFFFFF':p.tint):p.color},children:[text(t,i?{}:{bold:true,color:'FFFFFF'},{alignment:c?D.AlignmentType.LEFT:D.AlignmentType.CENTER})]}))}))});
+      margins:{top:s.kn?50:70,bottom:s.kn?50:70,left:80,right:60},shading:{type:D.ShadingType.CLEAR,color:'auto',fill:i?(i%2?'FFFFFF':p.tint):p.color},children:[text(t,i?{}:{bold:true,color:'FFFFFF'},{alignment:c?D.AlignmentType.LEFT:D.AlignmentType.CENTER})]}))}))});
   const block=p=>[text(`${p.title} (${p.rows.length})`,{bold:true,size:24,color:p.color},{spacing:{after:80}}),table(p)];
   const centre={alignment:D.AlignmentType.CENTER},body=[];
   if(logo)body.push(new D.Paragraph({...centre,spacing:{after:120},children:[new D.ImageRun({type:'png',data:Uint8Array.from(atob(logo.data.split(',')[1]),c=>c.charCodeAt(0)),transformation:{width:logo.w*3.78,height:logo.h*3.78},altText:{name:'Logo',title:'Logo',description:s.company+' logo'}})]}));
@@ -1402,7 +1483,7 @@ async function holidayWord(s,logo){
     body.push(new D.Table({layout:D.TableLayoutType.FIXED,width:{size:mm(W),type:D.WidthType.DXA},columnWidths:[w,gap,w].map(mm),borders:no,rows:[new D.TableRow({children:[cell(w,[...block(s.parts[0]),tail()]),cell(gap,[tail()]),cell(w,[...block(s.parts[1]),tail()])]})]}));
   }
   s.notes.forEach((t,i)=>body.push(text(t,{},{spacing:{before:i?40:160,after:0}})));
-  const doc=new D.Document({title:s.title,creator:s.company||'Holiday list',styles:{default:{document:{run:{font:'Arial',size:20}}}},
+  const doc=new D.Document({title:s.file,creator:s.company||'Holiday list',styles:{default:{document:{run:s.kn?{font:{ascii:'Arial',hAnsi:'Arial',cs:'Nirmala UI',eastAsia:'Nirmala UI'},size:20,language:{value:'en-IN',bidirectional:'kn-IN'}}:{font:'Arial',size:20}}}},
     sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:mm(12),bottom:mm(12),left:mm(12),right:mm(12),header:0,footer:0}}},children:body}]});
   const a=document.createElement('a'),url=URL.createObjectURL(await D.Packer.toBlob(doc));
   a.href=url;a.download=s.file+'.docx';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
