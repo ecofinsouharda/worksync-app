@@ -4,8 +4,8 @@
   "description": "Employee attendance and HR management",
   "start_url": "index.html",
   "display": "standalone",
-  "background_color": "#1c1917",
-  "theme_color": "#ff7e5f",
+  "background_color": "#ffffff",
+  "theme_color": "#0b4fc4",
   "orientation": "portrait",
   "icons": [
     {
@@ -24,7 +24,7 @@
   "screenshots": [
     {
       "src": "workloopbackground916.png",
-      "sizes": "1080x1920",
+      "sizes": "941x1672",
       "type": "image/png",
       "form_factor": "narrow"
     },
