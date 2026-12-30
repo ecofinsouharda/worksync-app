@@ -662,7 +662,7 @@ async function showApplyLeave(){
         </div>
         <div style="padding:9px 12px;background:#fffbeb;border:1px solid #fde68a;border-radius:9px;font-size:.8rem;color:#92400e;line-height:1.5;margin-bottom:12px">
           <strong>Restricted Holiday Rules:</strong> Max 3 per year. Must be from the official restricted holiday list.
-          If you do not apply and stay absent, 1 CL is used. With no CL left, the day is unpaid (LOP).
+          If you do not apply and stay absent, 1 CL is used. With no CL left, the day is unpaid (LOP), except for your first absence of the month, which is always CL.
           RH: ${rhRemaining} remaining this year.
         </div>
       </div>
@@ -701,7 +701,11 @@ async function submitLeave(){
   const month=date.slice(0,7),yr=date.slice(0,4);
   if(type==='CL'){
     let left;
-    try{left=clBalance(empData,month,(await loadCLDates(yr,true)).filter(d=>d!==date));}
+    try{
+      const booked=(await loadCLDates(yr,true)).filter(d=>d!==date);
+      left=clBalance(empData,month,booked);
+      if(!booked.some(d=>d.slice(0,7)===month))left=Math.max(1,left); // the first one of a month is always CL
+    }
     catch(err){errEl.textContent=err.message;errEl.style.display='block';return;}
     if(left<1){errEl.textContent='No CL available for '+new Date(+yr,+month.slice(5)-1).toLocaleString('en-IN',{month:'long',year:'numeric'})+'.';errEl.style.display='block';return;}
   }
@@ -765,7 +769,11 @@ function hoursFor(a,ds,reqH,outTime){
 }
 // Classifies every day of the month. asOf = days on/after this with no punch are not treated as absent.
 // clLeft = CL that may be auto-applied to absences (pass 0 when only displaying a slip).
-function classifyMonth({y,mo,reqH,outTime,offSats,holidays,atts,leaves,asOf,clLeft}){
+// firstCL = the first absence of a month is always CL, never LOP, even with no CL balance left.
+//   Exceptions: the month already has an approved CL, or the admin rejected the leave request.
+function classifyMonth(o){
+  const {y,mo,reqH,outTime,offSats,holidays,atts,leaves,asOf}=o;let clLeft=o.clLeft;
+  let first=!!o.firstCL&&!classifyMonth({...o,clLeft:0,firstCL:false}).some(d=>d.kind==='CL');
   const att={},lv={},hol={};
   (atts||[]).forEach(a=>att[a.date]=a);(leaves||[]).forEach(l=>lv[l.date]=l);(holidays||[]).forEach(h=>hol[h.date]=h);
   const last=new Date(y,mo,0).getDate(),days=[];
@@ -782,6 +790,11 @@ function classifyMonth({y,mo,reqH,outTime,offSats,holidays,atts,leaves,asOf,clLe
     else if(l&&l.status==='Approved'&&l.leave_type==='SL')set('SL','Sick Leave',reqH);
     else if(l&&l.status==='Approved'&&l.leave_type==='RH'&&rh)set('RH','RH: '+(h.name||''),reqH);
     else if(ds>=asOf)set('future','Upcoming',reqH);
+    else if(first&&!(l&&l.status==='Rejected')){
+      first=false;set('CL','Casual Leave',reqH);
+      if(clLeft>=1)clLeft--;else day.granted=true;
+      if(!l||isAutoLeave(l))day.auto=true;else if(l.status==='Approved')day.toCL=l.id; // applied as LOP
+    }
     else if(l&&!isAutoLeave(l))set('LOP','LOP',0);
     else if(clLeft>=1){clLeft--;set('CL','Casual Leave',reqH);day.auto=true;}
     else{set('LOP',l?'LOP':'Absent',0);day.auto=!l;}
@@ -853,7 +866,7 @@ async function loadPayslip(){
   const method=sal.calc_method||'hourly';
   const {data:worked2nd}=await sb.rpc('worked_on',{p_date:secondSaturday(y,mo)});
   const asOf=new Intl.DateTimeFormat('en-CA',IST).format(new Date(sal.generated_at||Date.now()));
-  const days=classifyMonth({y,mo,reqH,outTime:offOut,offSats:offSaturdays(settings.OffSaturdays,worked2nd===true),holidays,atts,leaves,asOf,clLeft:0});
+  const days=classifyMonth({y,mo,reqH,outTime:offOut,offSats:offSaturdays(settings.OffSaturdays,worked2nd===true),holidays,atts,leaves,asOf,clLeft:0,firstCL:sal.cl_used>0});
   const p=salaryFrom(days,Number(sal.monthly_salary),reqH,method);
   const fmtT=(ts)=>{if(!ts)return'—';return new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:true}).format(new Date(ts));};
 
