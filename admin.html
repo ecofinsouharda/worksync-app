@@ -877,6 +877,7 @@ async function renderSalary(){
       </div>
       <button class="btn btn-primary btn-sm" onclick="calcSalary()">Calculate Salary</button>
       <button class="btn btn-outline btn-sm" onclick="viewAllSlips()">View Saved Slips</button>
+      <button class="btn btn-outline btn-sm" onclick="checkOldMonths(this)">First absence as CL: previous months</button>
     </div>
     <div style="margin-top:12px;padding:12px 14px;background:#f9fafb;border-radius:10px;font-size:.83rem;color:#374151;border:1px solid #e5e7eb" id="s-method-info">
       <strong>Hourly basis:</strong> Salary = (Hours actually worked ÷ Total hours in month) × Monthly salary. Partial days reduce pay proportionally.
@@ -893,6 +894,75 @@ async function renderSalary(){
   });
 }
 
+const GIVEN='First absence of the month counted as CL';
+// ── Apply "first absence is CL" to months calculated before that rule ──
+// Only salaries saved with LOP and no CL are touched. Pay uses the basic salary and method saved for that month,
+// and the present CL balance is not used or changed.
+let oldFixes=[];
+async function checkOldMonths(btn){
+  const label=btn.textContent;btn.disabled=true;btn.textContent='Checking…';
+  try{
+    const get=async q=>{const {data,error}=await q;if(error)throw new Error('Could not load data, nothing was changed: '+error.message);
+      if((data||[]).length>=1000)throw new Error('There are too many records to load in one go, so nothing was changed. Please ask for this limit to be extended.');return data||[];};
+    const [sals,emps,sArr]=[await get(sb.from('salary').select('*').lt('month',monthIST()).eq('cl_used',0).gt('lop_days',0).order('month')),await get(sb.from('employees').select('emp_id,name')),await get(sb.from('settings').select('*'))];
+    const s=Object.fromEntries(sArr.map(x=>[x.key,x.value])),reqH=parseFloat(s.RequiredHours||7),outTime=s.OfficeOutTime||'18:30',today=new Intl.DateTimeFormat('en-CA',IST).format(new Date());
+    oldFixes=[];
+    for(const m of [...new Set(sals.map(x=>x.month))]){
+      const [y,mo]=m.split('-').map(Number),from=m+'-01',to=m+'-'+new Date(y,mo,0).getDate();
+      const atts=await get(sb.from('attendance').select('*').gte('date',from).lte('date',to)),leaves=await get(sb.from('leaves').select('*').eq('month',m)),holidays=await get(sb.from('holidays').select('date,name,holiday_type').gte('date',from).lte('date',to));
+      const sat2=secondSaturday(y,mo),offSats=offSaturdays(s.OffSaturdays,atts.some(a=>a.date===sat2&&a.in_time));
+      for(const sal of sals.filter(x=>x.month===m)){
+        const el=leaves.filter(l=>l.emp_id===sal.emp_id),base={y,mo,reqH,outTime,offSats,holidays,atts:atts.filter(a=>a.emp_id===sal.emp_id),leaves:el.filter(l=>!isAutoLeave(l)),asOf:today,clLeft:0};
+        const pay=d=>salaryFrom(d,Number(sal.monthly_salary),reqH,sal.calc_method||'hourly');
+        const days=classifyMonth({...base,firstCL:true}),p=pay(days);if(!p.cl)continue;
+        const old=Number(sal.salary_amount),other=pay(classifyMonth({...base,firstCL:false})).net-old;
+        oldFixes.push({sal,m,days,p,old,other,autoOld:el.filter(isAutoLeave),name:emps.find(e=>e.emp_id===sal.emp_id)?.name||sal.emp_id,day:days.find(d=>d.kind==='CL').ds});
+      }
+    }
+    showOldFixes();
+  }catch(e){toast(e.message,'error',8000);}
+  btn.disabled=false;btn.textContent=label;
+}
+function showOldFixes(){
+  const rs=n=>(n<0?'-':'')+'₹'+Math.abs(Math.round(n)).toLocaleString('en-IN');
+  if(!oldFixes.length){showModal(`<div class="modal" style="max-width:460px"><h3>Nothing to correct</h3><p style="margin:10px 0 16px">In every previous month that you calculated, the first absence is already CL, or the request was rejected.</p><div class="modal-actions"><button class="btn btn-primary" onclick="closeModal()">Close</button></div></div>`);return;}
+  showModal(`<div class="modal" style="max-width:860px"><h3>First absence as CL: previous months</h3>
+    <p style="font-size:.86rem;color:#6b7280;margin:6px 0 14px">Nothing is saved yet. Check the list, untick any you do not want, then save.</p>
+    <div class="tbl-wrap"><table><thead><tr><th></th><th>Month</th><th>Employee</th><th>Day changed to CL</th><th>LOP</th><th>Old salary</th><th>New salary</th><th>Difference</th></tr></thead><tbody>
+    ${oldFixes.map((f,i)=>`<tr><td><input type="checkbox" class="old-fix" data-i="${i}" aria-label="Correct ${esc(f.name)} ${f.m}" ${f.p.net>f.old?'checked':''} onchange="oldFixTotal()"></td><td>${new Date(f.m+'-01T00:00:00').toLocaleString('en-IN',{month:'short',year:'numeric'})}</td><td>${esc(f.name)}</td><td>${fmtDate(f.day)}</td>
+      <td>${f.sal.lop_days} → ${f.p.lop}</td><td>${rs(f.old)}</td><td>${rs(f.p.net)}</td><td><strong>${rs(f.p.net-f.old)}</strong>${Math.abs(f.other)>1?`<div style="font-size:.76rem;color:#b45309">${rs(f.other)} of this is from attendance, holidays or settings changed after that calculation</div>`:''}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p id="old-total" style="font-weight:700;margin:14px 0 0"></p>
+    <div class="modal-actions"><button class="btn btn-outline" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="old-save" onclick="saveOldFixes()">Save corrections</button></div></div>`);
+  oldFixTotal();
+}
+function pickedFixes(){return [...document.querySelectorAll('.old-fix:checked')].map(c=>oldFixes[+c.dataset.i]);}
+function oldFixTotal(){
+  const f=pickedFixes(),t=f.reduce((a,x)=>a+x.p.net-x.old,0);
+  document.getElementById('old-total').textContent=`${f.length} selected. Total difference: ₹${t.toLocaleString('en-IN')}`;
+  document.getElementById('old-save').disabled=!f.length;
+}
+async function saveOldFixes(){
+  const list=pickedFixes(),b=document.getElementById('old-save'),bad=[];b.disabled=true;b.textContent='Saving…';
+  for(const f of list){
+    // leave records first: if one fails, the salary of that month stays as it was
+    const err=(await saveMonthLeaves(f.sal.emp_id,f.m,f.days,f.autoOld)).find(x=>x.error)?.error
+      ||(await sb.from('salary').update({total_working_days:f.p.wd,attended_days:f.p.present,cl_used:f.p.cl,lop_days:f.p.lop,total_paid_hours:f.p.paidH,salary_amount:f.p.net,generated_at:new Date().toISOString()}).eq('emp_id',f.sal.emp_id).eq('month',f.m)).error;
+    if(err)bad.push(`${f.name} ${f.m}: ${err.message}`);
+  }
+  closeModal();
+  if(bad.length)toast('Not saved for '+bad.join('; '),'error',10000);
+  else toast(`${list.length} salar${list.length===1?'y':'ies'} corrected. The new slips are ready.`,'success',6000);
+}
+// Writes the CL and LOP days worked out by the salary calculation into the leave records
+async function saveMonthLeaves(empId,m,days,autoOld){
+  const autoNew=days.filter(d=>d.auto).map(d=>({emp_id:empId,date:d.ds,leave_type:d.kind,month:m,reason:'Auto '+d.kind+(d.granted?' (first absence)':''),status:'Approved'}));
+  const keep=new Set(autoNew.map(l=>l.date)),stale=autoOld.filter(l=>!keep.has(l.date)).map(l=>l.id),w=[];
+  if(autoNew.length)w.push(await sb.from('leaves').upsert(autoNew,{onConflict:'emp_id,date'}));
+  if(stale.length)w.push(await sb.from('leaves').delete().in('id',stale));
+  for(const d of days.filter(d=>d.toCL))w.push(await sb.from('leaves').update({leave_type:'CL',admin_note:d.granted?GIVEN:'Counted as CL (applied as LOP)'}).eq('id',d.toCL));
+  return w;
+}
 async function calcSalary(){
   const m=document.getElementById('s-month').value;if(!m)return;
   const method=(document.getElementById('s-method')?.value)||'hourly'; // 'hourly' or 'daily'
@@ -943,26 +1013,25 @@ async function calcSalary(){
     const autoOld=el.filter(isAutoLeave),manual=el.filter(l=>!isAutoLeave(l));
     // Give back what an earlier calculation of this same month deducted, so recalculating never deducts twice
     const prevUsed=Math.max(oldSal.find(r=>r.emp_id===emp.emp_id)?.cl_used||0,autoOld.filter(l=>l.leave_type==='CL').length);
-    const opening=(emp.cl_balance||0)+prevUsed;
+    // A first-absence CL given without any balance did not reduce the balance, so it is not given back either
+    const given=el.filter(l=>l.leave_type==='CL'&&(l.reason==='Auto CL (first absence)'||l.admin_note===GIVEN)).length;
+    const isGiven=ds=>manual.some(l=>l.date===ds&&l.admin_note===GIVEN);
+    const opening=(emp.cl_balance||0)+Math.max(0,prevUsed-given);
     const base={y,mo,reqH,outTime,offSats,holidays,atts:ea,leaves:manual,asOf:todayIST};
     const approvedCL=classifyMonth({...base,clLeft:0}).filter(d=>d.kind==='CL').map(d=>d.ds);
     const autoCL=y>=CL_AUTO_FROM;
     const clLeft=autoCL
       ?clBalance(emp,m,yearCL.filter(l=>l.emp_id===emp.emp_id&&l.date.slice(0,7)!==m).map(l=>l.date).concat(approvedCL))
-      :Math.max(0,opening-approvedCL.length);
-    const days=classifyMonth({...base,clLeft});
+      :Math.max(0,opening-approvedCL.filter(d=>!isGiven(d)).length);
+    const days=classifyMonth({...base,clLeft,firstCL:true});
+    const free=days.filter(d=>d.granted||(d.kind==='CL'&&isGiven(d.ds))).length;
     const p=salaryFrom(days,Number(emp.monthly_salary),reqH,method);
 
     const {error:sErr}=await sb.from('salary').upsert({emp_id:emp.emp_id,month:m,monthly_salary:emp.monthly_salary,total_working_days:p.wd,attended_days:p.present,holiday_days:holidays.filter(h=>h.holiday_type!=='restricted').length,cl_used:p.cl,lop_days:p.lop,total_paid_hours:p.paidH,salary_amount:p.net,calc_method:method,generated_at:new Date().toISOString()},{onConflict:'emp_id,month'});
     if(sErr)problems.push(`${emp.emp_id}: salary not saved (${sErr.message})`);
     else{
-      const autoNew=days.filter(d=>d.auto).map(d=>({emp_id:emp.emp_id,date:d.ds,leave_type:d.kind,month:m,reason:'Auto '+d.kind,status:'Approved'}));
-      const keep=new Set(autoNew.map(l=>l.date));
-      const stale=autoOld.filter(l=>!keep.has(l.date)).map(l=>l.id);
-      const w=[];
-      if(autoNew.length)w.push(await sb.from('leaves').upsert(autoNew,{onConflict:'emp_id,date'}));
-      if(stale.length)w.push(await sb.from('leaves').delete().in('id',stale));
-      if(!autoCL)w.push(await sb.from('employees').update({cl_balance:Math.max(0,opening-p.cl)}).eq('emp_id',emp.emp_id));
+      const w=await saveMonthLeaves(emp.emp_id,m,days,autoOld);
+      if(!autoCL)w.push(await sb.from('employees').update({cl_balance:Math.max(0,opening-(p.cl-free))}).eq('emp_id',emp.emp_id));
       w.filter(r=>r.error).forEach(r=>problems.push(`${emp.emp_id}: leave record not updated (${r.error.message})`));
     }
     results.push({emp,wd:p.wd,present:p.present,holdays:holidays.filter(h=>h.holiday_type!=='restricted').length,clUsed:p.cl,slUsed:p.sl,rhUsed:p.rh,lop:p.lop,totalPaidH:p.paidH,salAmt:p.net,attH:p.workedH,totalReqH:p.wd*reqH,future:p.future});
@@ -1081,7 +1150,7 @@ async function showSlip(empId,month){
   const slipMethod=sal.calc_method||'hourly';
   const {data:sat2Att}=await sb.from('attendance').select('id').eq('date',secondSaturday(y,mo)).not('in_time','is',null).limit(1);
   const asOf=new Intl.DateTimeFormat('en-CA',IST).format(new Date(sal.generated_at||Date.now()));
-  const days=classifyMonth({y,mo,reqH,outTime:offOut,offSats:offSaturdays(settings.OffSaturdays,(sat2Att||[]).length>0),holidays,atts,leaves,asOf,clLeft:0});
+  const days=classifyMonth({y,mo,reqH,outTime:offOut,offSats:offSaturdays(settings.OffSaturdays,(sat2Att||[]).length>0),holidays,atts,leaves,asOf,clLeft:0,firstCL:sal.cl_used>0});
   const p=salaryFrom(days,Number(sal.monthly_salary),reqH,slipMethod);
   const totalMaxH=p.maxH,hourlyRate=p.perHour,perDayRate=p.perDay,totH=p.paidH;
   const mn=new Date(y,mo-1).toLocaleString('en-IN',{month:'long',year:'numeric'});
@@ -1188,7 +1257,7 @@ async function renderHolidays(year){
       <button class="btn btn-primary btn-sm" onclick="addHoliday()">Add Holiday</button>
     </div>
     <div style="font-size:.8rem;color:#6b7280;margin-top:4px;padding:8px 12px;background:#f9fafb;border-radius:8px;border:1px solid #e5e7eb">
-      <strong>General</strong> — Mandatory paid holiday for all. <strong>Restricted</strong> — Employees must apply for it; up to 3 per year. If not applied and they don't come, a CL is used. With no CL left, it counts as LOP.
+      <strong>General</strong> — Mandatory paid holiday for all. <strong>Restricted</strong> — Employees must apply for it; up to 3 per year. If not applied and they don't come, a CL is used. With no CL left, it counts as LOP, except for the first absence of the month, which is always CL.
     </div>
   </div>
 
@@ -1943,7 +2012,11 @@ function hoursFor(a,ds,reqH,outTime){
 }
 // Classifies every day of the month. asOf = days on/after this with no punch are not treated as absent.
 // clLeft = CL that may be auto-applied to absences (pass 0 when only displaying a slip).
-function classifyMonth({y,mo,reqH,outTime,offSats,holidays,atts,leaves,asOf,clLeft}){
+// firstCL = the first absence of a month is always CL, never LOP, even with no CL balance left.
+//   Exceptions: the month already has an approved CL, or the admin rejected the leave request.
+function classifyMonth(o){
+  const {y,mo,reqH,outTime,offSats,holidays,atts,leaves,asOf}=o;let clLeft=o.clLeft;
+  let first=!!o.firstCL&&!classifyMonth({...o,clLeft:0,firstCL:false}).some(d=>d.kind==='CL');
   const att={},lv={},hol={};
   (atts||[]).forEach(a=>att[a.date]=a);(leaves||[]).forEach(l=>lv[l.date]=l);(holidays||[]).forEach(h=>hol[h.date]=h);
   const last=new Date(y,mo,0).getDate(),days=[];
@@ -1960,6 +2033,11 @@ function classifyMonth({y,mo,reqH,outTime,offSats,holidays,atts,leaves,asOf,clLe
     else if(l&&l.status==='Approved'&&l.leave_type==='SL')set('SL','Sick Leave',reqH);
     else if(l&&l.status==='Approved'&&l.leave_type==='RH'&&rh)set('RH','RH: '+(h.name||''),reqH);
     else if(ds>=asOf)set('future','Upcoming',reqH);
+    else if(first&&!(l&&l.status==='Rejected')){
+      first=false;set('CL','Casual Leave',reqH);
+      if(clLeft>=1)clLeft--;else day.granted=true;
+      if(!l||isAutoLeave(l))day.auto=true;else if(l.status==='Approved')day.toCL=l.id; // applied as LOP
+    }
     else if(l&&!isAutoLeave(l))set('LOP','LOP',0);
     else if(clLeft>=1){clLeft--;set('CL','Casual Leave',reqH);day.auto=true;}
     else{set('LOP',l?'LOP':'Absent',0);day.auto=!l;}
