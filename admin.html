@@ -164,6 +164,13 @@ tr:hover td{background:#fafafa;}
   #slip-print-window *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;box-sizing:border-box !important;}
 }
 #aa-out:disabled{opacity:.4;background:#f3f4f6;}
+.att-shot{display:inline-flex;flex-direction:column;align-items:center;gap:2px;margin-right:6px;padding:0;border:0;background:none;font:inherit;font-size:.7rem;font-weight:600;color:#4b5563;cursor:pointer;}
+.att-shot img{width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #e5e7eb;display:block;}
+.att-tbl th,.att-tbl td{padding-left:8px;padding-right:8px;}
+.att-tbl td{font-size:.85rem;}
+input.dmy::before{content:attr(data-dmy);flex:1;white-space:nowrap;}
+input.dmy{display:inline-flex;align-items:center;min-width:150px;}
+input.dmy::-webkit-datetime-edit{width:0;flex:none;opacity:0;overflow:hidden;padding:0;}
 </style>
 </head>
 <body>
@@ -243,7 +250,15 @@ let settings={}, adminData=null;
 
 // ── UTILS ──────────────────────────────────────────────────────
 function fmtTime(ts){if(!ts)return'—';return new Intl.DateTimeFormat('en-IN',{...IST,hour:'2-digit',minute:'2-digit',hour12:true}).format(new Date(ts));}
-function fmtDate(d){if(!d)return'—';return new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',year:'numeric'}).format(new Date(d+'T00:00:00'));}
+function fmtDate(d){return d?d.slice(0,10).split('-').reverse().join('-'):'—';} // 02-01-2027
+// Chrome shows date boxes in the computer's own style (often mm/dd/yyyy). Show dd-mm-yyyy instead.
+if(/Chrome\//.test(navigator.userAgent)){
+  const show=i=>{i.classList.add('dmy');i.dataset.dmy=i.value?fmtDate(i.value):'dd-mm-yyyy';};
+  const scan=()=>document.querySelectorAll('input[type=date]').forEach(show);
+  document.addEventListener('DOMContentLoaded',()=>{scan();new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});});
+  for(const e of ['input','change'])document.addEventListener(e,x=>{if(x.target.type==='date')show(x.target);});
+  document.addEventListener('click',x=>{if(x.target.type==='date'&&!x.target.disabled)try{x.target.showPicker();}catch(e){}});
+}
 function toast(msg,type='',duration=3500){
   const el=document.getElementById('toast');
   el.textContent=msg;el.className='show '+(type||'');
@@ -627,14 +642,14 @@ async function renderAttendance(){
         <button class="btn btn-outline btn-sm" onclick="exportCSV()">CSV</button>
       </div></div>
     </div>
-    <div class="tbl-wrap"><table>
-      <thead><tr><th>Date</th><th>Emp ID</th><th>Name</th><th>Type</th><th>IN</th><th>OUT Type</th><th>OUT</th><th>Hours</th><th>Distance</th><th>Status</th><th>Details</th><th>Actions</th></tr></thead>
+    <div class="tbl-wrap att-tbl"><table>
+      <thead><tr><th>Date</th><th>Emp ID</th><th>Name</th><th>Type</th><th>IN</th><th>OUT Type</th><th>OUT</th><th>Hours</th><th>Distance</th><th>Status</th><th>Details</th><th>Photos</th><th>Actions</th></tr></thead>
       <tbody id="att-tbody"></tbody>
     </table></div><div id="att-note" style="font-size:.82rem;color:#6b7280;margin-top:10px"></div></div>`);
   loadAtt();
 }
 async function loadAtt(){
-  document.getElementById('att-tbody').innerHTML=`<tr class="empty-row"><td colspan="12"><div class="spinner" style="margin:0 auto"></div></td></tr>`;
+  document.getElementById('att-tbody').innerHTML=`<tr class="empty-row"><td colspan="13"><div class="spinner" style="margin:0 auto"></div></td></tr>`;
   let q=sb.from('attendance').select('*,employees(name)').order('date',{ascending:false}).limit(500);
   const emp=document.getElementById('f-emp')?.value;
   const from=document.getElementById('f-from')?.value;
@@ -643,32 +658,32 @@ async function loadAtt(){
   if(emp)q=q.eq('emp_id',emp);if(from)q=q.gte('date',from);if(to)q=q.lte('date',to);if(stat)q=q.eq('status',stat);
   const type=document.getElementById('f-type')?.value;if(type)q=q.eq('attendance_type',type);
   const {data,error}=await q;attData=data||[];
-  if(error){document.getElementById('att-tbody').innerHTML=`<tr class="empty-row"><td colspan="12">Could not load: ${esc(error.message)}</td></tr>`;return;}
+  if(error){document.getElementById('att-tbody').innerHTML=`<tr class="empty-row"><td colspan="13">Could not load: ${esc(error.message)}</td></tr>`;return;}
   document.getElementById('att-note').textContent=attData.length===500?'Showing the latest 500 records. Choose a shorter period to see the rest.':'';
   const sc={'On Time':'green','Late':'yellow','Early Leave':'orange','Absent':'red'};
   const rows=attData.map(r=>{
     // Extract field visit photo and details from remarks
-    const fvPhoto=r.remarks?.match(/\[FV_PHOTO:(https?:\/\/[^\]]+)\]/)?.[1]||null;
-    const fvDetails=r.remarks?.replace(/\[FV_PHOTO:[^\]]+\]/,'').trim()||null;
-    const isFV=r.attendance_type==='Field Visit';
+    const shots=[...(r.remarks||'').matchAll(/\[FV_PHOTO(_OUT)?:(https?:\/\/[^\]]+)\]/g)].map(m=>({kind:m[1]?'OUT':'IN',url:m[2]}));
+    const fvDetails=(r.remarks||'').replace(PHOTO_TAG,'').trim()||null;
+    const typeTag=t=>t==='Field Visit'?'<span class="tag tag-purple">Field Visit</span>':esc(t||'—');
     return `<tr>
-    <td>${r.date}</td><td><strong>${esc(r.emp_id)}</strong></td><td>${esc(r.employees?.name||'—')}</td>
-    <td>${isFV?`<span class="tag tag-purple">Field Visit</span>`:esc(r.attendance_type||'—')}</td>
+    <td style="white-space:nowrap">${fmtDate(r.date)}</td><td><strong>${esc(r.emp_id)}</strong></td><td>${esc(r.employees?.name||'—')}</td>
+    <td>${typeTag(r.attendance_type)}</td>
     <td>${fmtTime(r.in_time)}</td>
-    <td>${esc(r.out_type||'—')}</td><td>${fmtTime(r.out_time)}</td>
+    <td>${typeTag(r.out_type)}</td><td>${fmtTime(r.out_time)}</td>
     <td>${r.hours_worked?Number(r.hours_worked).toFixed(2)+'h':'—'}</td>
     <td style="white-space:nowrap">${r.distance_meters!=null?Number(r.distance_meters).toLocaleString('en-IN')+' m':'—'}</td>
     <td><span class="tag tag-${sc[r.status]||'gray'}">${r.status||'—'}</span></td>
-    <td style="white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis;font-size:.8rem;color:#6b7280" title="${esc(fvDetails||'')}">${esc(fvDetails||'—')}</td>
-    <td style="white-space:nowrap">
-      ${fvPhoto?`<button class="btn btn-outline btn-sm" onclick="viewFVPhoto(${arg(fvPhoto)})">Photo</button>`:''}
-      ${/(IN|OUT) on tablet: /.test(r.remarks||'')?`<button class="btn btn-outline btn-sm" onclick="viewTabletPhotos('${r.id}')">Photo</button>`:''}
+    <td style="min-width:190px;max-width:260px;overflow-wrap:anywhere;font-size:.8rem;color:#4b5563" title="${esc(fvDetails||'')}">${esc((fvDetails||'—').replace(/\s*\[GPS:[^\]]*\]/g,''))}</td>
+    <td style="white-space:nowrap">${shots.map(x=>`<button type="button" class="att-shot" onclick="viewFVPhoto(${arg(x.url)},'${x.kind}')" title="Open the Punch ${x.kind} photo"><img src="${esc(x.url)}" loading="lazy" alt="Punch ${x.kind} photo" onerror="this.outerHTML='<em>Not found</em>'"><span>${x.kind}</span></button>`).join('')}
+      ${/(IN|OUT) on tablet: /.test(r.remarks||'')?`<button class="btn btn-outline btn-sm" onclick="viewTabletPhotos('${r.id}')">Photo</button>`:shots.length?'':'—'}</td>
+    <td><div style="display:flex;flex-wrap:wrap;gap:5px;width:112px">
       ${r.in_lat!=null&&r.in_long!=null?`<a class="btn btn-outline btn-sm" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${Number(r.in_lat)},${Number(r.in_long)}">Map</a>`:''}
       <button class="btn btn-outline btn-sm" onclick="editAtt('${r.id}')">Edit</button>
       <button class="btn btn-danger btn-sm" onclick="deleteAtt('${r.id}','${r.date}',${arg(r.emp_id)})">Del</button>
-    </td></tr>`;
+    </div></td></tr>`;
   }).join('');
-  document.getElementById('att-tbody').innerHTML=rows||`<tr class="empty-row"><td colspan="12">No records found</td></tr>`;
+  document.getElementById('att-tbody').innerHTML=rows||`<tr class="empty-row"><td colspan="13">No records found</td></tr>`;
 }
 // For an employee who forgot to punch in
 function showAddAtt(){
@@ -712,23 +727,26 @@ async function addAtt(){
     status:early?'Early Leave':late?'Late':'On Time',remarks:'Added by admin: '+note});
   if(error)return bad(error.code==='23505'?'This employee already has a record on '+date+'. Use Edit in the list instead.':error.message);
   document.getElementById('f-emp').value=emp;document.getElementById('f-type').value='';document.getElementById('f-stat').value='';
-  if(date<document.getElementById('f-from').value)document.getElementById('f-from').value=date;
-  if(date>document.getElementById('f-to').value)document.getElementById('f-to').value=date;
+  const put=(id)=>{const i=document.getElementById(id);i.value=date;i.dispatchEvent(new Event('change',{bubbles:true}));};
+  if(date<document.getElementById('f-from').value)put('f-from');
+  if(date>document.getElementById('f-to').value)put('f-to');
   closeModal();loadAtt();
   const {data:paid}=await sb.from('salary').select('id').eq('emp_id',emp).eq('month',date.slice(0,7)).limit(1);
   toast(paid?.length?'Attendance added. Salary for this month was already calculated, so calculate it again.':'Attendance added','success',paid?.length?8000:3500);
 }
+// India time as 2026-12-26T09:30
+const istLocal=ts=>new Date(new Date(ts).getTime()+19800000).toISOString().slice(0,16);
+const PHOTO_TAG=/\s*\[FV_PHOTO(?:_OUT)?:[^\]]+\]/g;
 function editAtt(id){
   const r=attData.find(x=>x.id===id);if(!r)return;
-  // India time in the form the date-time box needs: 2026-12-26T09:30
-  const toLocal=ts=>ts?new Date(new Date(ts).getTime()+19800000).toISOString().slice(0,16):'';
+  const toLocal=ts=>ts?istLocal(ts).slice(11):'';
   const opts=cur=>[...new Set([...(window._types||[]),...(cur?[cur]:[])])].map(t=>`<option ${t===cur?'selected':''}>${esc(t)}</option>`).join('');
-  const note=(r.remarks||'').replace(/\s*\[FV_PHOTO:[^\]]+\]/,'');
-  showModal(`<div class="modal"><h3>Edit Attendance — ${esc(r.emp_id)} / ${r.date}</h3>
+  const note=(r.remarks||'').replace(PHOTO_TAG,'');
+  showModal(`<div class="modal"><h3>Edit Attendance — ${esc(r.emp_id)} / ${fmtDate(r.date)}</h3>
     <div id="ea-err" class="alert alert-danger" style="display:none"></div>
-    <div class="form-row"><label>Punch IN (IST)</label><input type="datetime-local" id="ea-in" value="${toLocal(r.in_time)}"></div>
+    <div class="form-row"><label>Punch IN time</label><input type="time" id="ea-in" value="${toLocal(r.in_time)}"></div>
     <div class="form-row"><label>IN Type</label><select id="ea-in-type">${opts(r.attendance_type)}</select></div>
-    <div class="form-row"><label>Punch OUT (IST)</label><input type="datetime-local" id="ea-out" value="${toLocal(r.out_time)}"></div>
+    <div class="form-row"><label>Punch OUT time</label><input type="time" id="ea-out" value="${toLocal(r.out_time)}"></div>
     <div class="form-row"><label>OUT Type</label><select id="ea-out-type"><option value="">Not punched out</option>${opts(r.out_type)}</select></div>
     <div class="form-row"><label>Status</label><select id="ea-status"><option ${r.status==='On Time'?'selected':''}>On Time</option><option ${r.status==='Late'?'selected':''}>Late</option><option ${r.status==='Early Leave'?'selected':''}>Early Leave</option><option ${r.status==='Absent'?'selected':''}>Absent</option></select></div>
     <div class="form-row"><label>Remarks</label><textarea id="ea-remarks">${esc(note)}</textarea></div>
@@ -744,13 +762,12 @@ async function saveAtt(id){
   const outType=document.getElementById('ea-out-type').value;
   const status=document.getElementById('ea-status').value;
   const remarks=document.getElementById('ea-remarks').value.trim();
-  const toISO=v=>v?new Date(v.slice(0,16)+':00+05:30').toISOString():null;
-  const inT=toISO(inV),outT=toISO(outV),rec=attData.find(x=>x.id===id);
+  const rec=attData.find(x=>x.id===id),toISO=(v,d)=>v?new Date(`${d}T${v.slice(0,5)}:00+05:30`).toISOString():null;
+  const inT=toISO(inV,rec.date),outT=toISO(outV,rec.out_time?istLocal(rec.out_time).slice(0,10):rec.date);
   const bad=msg=>{const el=document.getElementById('ea-err');el.textContent=msg;el.style.display='block';};
   if(!inT){bad('Enter the Punch IN time. To remove this record, use Del in the list.');return;}
-  if(inV.slice(0,10)!==rec.date){bad('Punch IN must be on '+rec.date+'.');return;}
   if(outT&&new Date(outT)<=new Date(inT)){bad('Punch OUT must be after Punch IN.');return;}
-  const photo=(rec.remarks||'').match(/\[FV_PHOTO:[^\]]+\]/)?.[0]||'';
+  const photo=((rec.remarks||'').match(PHOTO_TAG)||[]).map(t=>t.trim()).join(' ');
   const reqH=parseFloat(settings.RequiredHours||7);
   let hours_worked=null;
   if(inT&&outT){const h=(new Date(outT)-new Date(inT))/3600000;hours_worked=parseFloat(Math.min(h,reqH).toFixed(4));}
@@ -759,14 +776,14 @@ async function saveAtt(id){
   closeModal();toast('Attendance updated!','success');loadAtt();
 }
 async function deleteAtt(id,date,empId){
-  if(!confirm(`Delete attendance for ${empId} on ${date}?`))return;
+  if(!confirm(`Delete attendance for ${empId} on ${fmtDate(date)}?`))return;
   if(!await saved(sb.from('attendance').delete().eq('id',id)))return;
   toast('Deleted','success');loadAtt();
 }
-function viewFVPhoto(url){
+function viewFVPhoto(url,kind){
   showModal(`<div class="modal" style="max-width:520px;text-align:center">
-    <h3 style="margin-bottom:14px">Field Visit Photo</h3>
-    <img src="${esc(url)}" style="max-width:100%;max-height:400px;border-radius:10px;object-fit:contain" alt="Field visit photo">
+    <h3 style="margin-bottom:14px">Field Visit Photo, Punch ${kind}</h3>
+    <img src="${esc(url)}" style="max-width:100%;max-height:400px;border-radius:10px;object-fit:contain" alt="Field visit photo" onerror="this.outerHTML='<p>This photo could not be opened. Run PHOTO_FIX.sql in Supabase, then try again.</p>'">
     <div class="modal-actions" style="justify-content:center;margin-top:14px">
       <a href="${esc(url)}" target="_blank" rel="noopener" class="btn btn-outline">Open Full Size</a>
       <button class="btn btn-outline" onclick="closeModal()">Close</button>
@@ -783,7 +800,7 @@ async function viewTabletPhotos(id){
 function exportCSV(){
   if(!attData.length){toast('No data','error');return;}
   const h=['Date','EmpID','Name','IN Type','IN','OUT Type','OUT','Hours','Status','Remarks'];
-  const rows=attData.map(r=>[r.date,r.emp_id,r.employees?.name||'',r.attendance_type||'',fmtTime(r.in_time),r.out_type||'',fmtTime(r.out_time),r.hours_worked||'',r.status||'',(r.remarks||'').replace(/,/g,' ')]);
+  const rows=attData.map(r=>[fmtDate(r.date),r.emp_id,r.employees?.name||'',r.attendance_type||'',fmtTime(r.in_time),r.out_type||'',fmtTime(r.out_time),r.hours_worked||'',r.status||'',(r.remarks||'').replace(/,/g,' ')]);
   const csv=[h,...rows].map(r=>r.join(',')).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`attendance_${new Date().toISOString().split('T')[0]}.csv`;a.click();
 }
@@ -1159,7 +1176,7 @@ async function showSlip(empId,month){
   const rows=days.map(d=>{
     const a=d.att,noOut=a?.in_time&&!a?.out_time,lop=d.kind==='LOP';
     return `<tr style="background:${bgs[d.kind]}">
-      <td style="${td}white-space:nowrap">${d.ds}</td>
+      <td style="${td}white-space:nowrap">${fmtDate(d.ds)}</td>
       <td style="${td}">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.dow]}</td>
       <td style="${td}">${esc(d.label)}</td>
       <td style="${td}white-space:nowrap">${a?.in_time?fmtTime(a.in_time):'—'}</td>
@@ -1234,7 +1251,7 @@ async function renderHolidays(year){
   const hols=all.filter(h=>+h.date.slice(0,4)===shown);
   window._hols=all;
   const rows=(hols||[]).map(h=>`<tr>
-    <td>${h.date}</td>
+    <td style="white-space:nowrap">${fmtDate(h.date)}</td>
     <td>${new Date(h.date+'T00:00:00').toLocaleString('en-IN',{weekday:'long'})}</td>
     <td>${esc(h.name)}</td>
     <td><span class="tag tag-${h.holiday_type==='restricted'?'yellow':'green'}" style="font-size:.72rem">${h.holiday_type==='restricted'?'Restricted':'General'}</span></td>
@@ -1326,7 +1343,7 @@ async function addHoliday(){
 }
 async function deleteHoliday(id){
   const h=window._hols.find(x=>x.id===id);
-  if(!confirm(`Delete "${h.name}" on ${h.date}?`))return;
+  if(!confirm(`Delete "${h.name}" on ${fmtDate(h.date)}?`))return;
   if(!await saved(sb.from('holidays').delete().eq('id',id)))return;
   toast('Deleted','success');renderHolidays();
 }
