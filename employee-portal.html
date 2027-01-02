@@ -178,6 +178,9 @@
   @page{size:A4 portrait;margin:10mm;}
   #ep-print-window *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}
 }
+input.dmy::before{content:attr(data-dmy);flex:1;white-space:nowrap;}
+input.dmy{display:inline-flex;align-items:center;min-width:150px;}
+input.dmy::-webkit-datetime-edit{width:0;flex:none;opacity:0;overflow:hidden;padding:0;}
 </style>
 </head>
 <body>
@@ -273,7 +276,15 @@ const IST={timeZone:'Asia/Kolkata'};
 let empData=null,settings={},sessionToken=null;
 
 function fmtTime(ts){if(!ts)return'—';return new Intl.DateTimeFormat('en-IN',{...IST,hour:'2-digit',minute:'2-digit',hour12:true}).format(new Date(ts));}
-function fmtDate(d){if(!d)return'—';return new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',year:'numeric'}).format(new Date(d+'T00:00:00'));}
+function fmtDate(d){return d?d.slice(0,10).split('-').reverse().join('-'):'—';} // 02-01-2027
+// Chrome shows date boxes in the computer's own style (often mm/dd/yyyy). Show dd-mm-yyyy instead.
+if(/Chrome\//.test(navigator.userAgent)){
+  const show=i=>{i.classList.add('dmy');i.dataset.dmy=i.value?fmtDate(i.value):'dd-mm-yyyy';};
+  const scan=()=>document.querySelectorAll('input[type=date]').forEach(show);
+  document.addEventListener('DOMContentLoaded',()=>{scan();new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});});
+  for(const e of ['input','change'])document.addEventListener(e,x=>{if(x.target.type==='date')show(x.target);});
+  document.addEventListener('click',x=>{if(x.target.type==='date'&&!x.target.disabled)try{x.target.showPicker();}catch(e){}});
+}
 function toast(msg,type='',dur=3500){const el=document.getElementById('toast');el.textContent=msg;el.className='show '+(type||'');clearTimeout(el._t);el._t=setTimeout(()=>el.className='',dur);}
 function togglePw(id, btn) {
   const inp = document.getElementById(id);
@@ -495,7 +506,7 @@ async function renderDashboard(){
     :`<div class="today-card"><div class="label">Today</div><div class="value">Not punched in yet</div><div class="sub">Tap Mark Attendance to punch in</div></div>`;
   const sc={'On Time':'green','Late':'yellow','Early Leave':'orange','Absent':'red'};
   const recentRows=(atts||[]).slice(-5).reverse().map(a=>`<tr>
-    <td>${a.date}</td><td>${fmtTime(a.in_time)}</td><td>${fmtTime(a.out_time)}</td>
+    <td style="white-space:nowrap">${fmtDate(a.date)}</td><td>${fmtTime(a.in_time)}</td><td>${fmtTime(a.out_time)}</td>
     <td>${a.hours_worked?Number(a.hours_worked).toFixed(2)+'h':'—'}</td>
     <td><span class="tag tag-${sc[a.status]||'gray'}">${a.status||'—'}</span></td>
   </tr>`).join('');
@@ -556,7 +567,7 @@ async function loadAtt(){
   const {data:atts}=await sb.from('attendance').select('*').eq('emp_id',empData.emp_id).gte('date',from).lte('date',to).order('date',{ascending:false});
   const sc={'On Time':'green','Late':'yellow','Early Leave':'orange','Absent':'red'};
   const rows=(atts||[]).map(a=>`<tr>
-    <td>${a.date}</td><td>${a.attendance_type||'—'}</td><td>${fmtTime(a.in_time)}</td>
+    <td style="white-space:nowrap">${fmtDate(a.date)}</td><td>${a.attendance_type||'—'}</td><td>${fmtTime(a.in_time)}</td>
     <td>${fmtTime(a.out_time)}</td><td>${a.hours_worked?Number(a.hours_worked).toFixed(2)+'h':'—'}</td>
     <td><span class="tag tag-${sc[a.status]||'gray'}">${a.status||'—'}</span></td>
   </tr>`).join('');
@@ -629,7 +640,7 @@ async function showApplyLeave(){
   const {data:rhHols}=await sb.from('holidays')
     .select('date,name').eq('holiday_type','restricted')
     .gte('date',today).lte('date',`${year+1}-12-31`).order('date');
-  const rhOpts=(rhHols||[]).map(h=>`<option value="${h.date}">${h.date} — ${h.name}</option>`).join('');
+  const rhOpts=(rhHols||[]).map(h=>`<option value="${h.date}">${fmtDate(h.date)} — ${h.name}</option>`).join('');
   const rhRemaining=3-(empData.rh_used??0);
   setPage(`
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:20px">
@@ -875,7 +886,7 @@ async function loadPayslip(){
   const rows=days.map(d=>{
     const a=d.att,noOut=a?.in_time&&!a?.out_time;
     return `<tr style="background:${bgs[d.kind]}">
-      <td style="${td}white-space:nowrap">${d.ds}</td>
+      <td style="${td}white-space:nowrap">${fmtDate(d.ds)}</td>
       <td style="${td}">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.dow]}</td>
       <td style="${td}">${d.label}</td>
       <td style="${td}white-space:nowrap">${a?.in_time?fmtT(a.in_time):'—'}</td>
